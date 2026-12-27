@@ -171,6 +171,66 @@ class TestRouterAndServer(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_spec_load_locks_scope_and_blocks_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / "src").mkdir()
+            (ws / "src" / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+            (ws / "specs").mkdir()
+            (ws / "specs" / "t1.json").write_text(
+                json.dumps(
+                    {
+                        "task_id": "t1",
+                        "workspace_root": str(ws),
+                        "allowed_paths": ["src/**"],
+                        "test_files": ["tests/**"],
+                        "forbidden_files": [".env"],
+                        "requires": [{"target": "add", "expr": "a >= 0 and b >= 0"}],
+                        "ensures": [{"target": "add", "expr": "result >= 0"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            server = create_server(host="127.0.0.1", port=0, workspace_root=ws)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                load_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/spec/load",
+                    data=json.dumps({"task_id": "t1"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(load_req, timeout=5) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(payload["active_scope"]["spec_locked"])
+                    self.assertTrue(len(payload["active_scope"]["spec_hash"]) == 64)
+
+                # /api/scope must return 409 Conflict when spec is loaded
+                override_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scope",
+                    data=json.dumps({"allowed_paths": ["tests/**"]}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(override_req, timeout=5)
+                self.assertEqual(ctx.exception.code, 409)
+
+                # /api/spec/unload unlocks
+                unload_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/spec/unload",
+                    data=json.dumps({"confirm": True}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(unload_req, timeout=5) as resp:
+                    self.assertIsNone(json.loads(resp.read().decode("utf-8"))["active_scope"])
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

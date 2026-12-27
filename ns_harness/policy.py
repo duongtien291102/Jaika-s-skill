@@ -84,6 +84,23 @@ class ActiveScope:
     task: str
     allowed_paths: list[str] = field(default_factory=list)
     invariants: list[str] = field(default_factory=list)
+    test_files: list[str] = field(default_factory=list)
+    forbidden_files: list[str] = field(default_factory=list)
+    spec_hash: str = ""
+    spec_locked: bool = False
+
+    @classmethod
+    def from_spec(cls, spec: Any) -> "ActiveScope":
+        """Build a spec-locked ActiveScope whose allowed_paths cannot be widened by AI."""
+        return cls(
+            task=spec.task_id,
+            allowed_paths=list(spec.allowed_paths),
+            invariants=[inv.get("expr", "") for inv in spec.invariants if isinstance(inv, dict)],
+            test_files=list(spec.test_files),
+            forbidden_files=list(spec.forbidden_files),
+            spec_hash=spec.spec_hash,
+            spec_locked=True,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -158,6 +175,10 @@ def load_active_scope(workspace_root: Path) -> ActiveScope | None:
         task=str(data.get("task") or ""),
         allowed_paths=list(data.get("allowed_paths") or []),
         invariants=list(data.get("invariants") or []),
+        test_files=list(data.get("test_files") or []),
+        forbidden_files=list(data.get("forbidden_files") or []),
+        spec_hash=str(data.get("spec_hash") or ""),
+        spec_locked=bool(data.get("spec_locked", False)),
     )
 
 
@@ -201,12 +222,19 @@ def check_path_access(
             if match_glob(rel_posix, pattern):
                 return ("ask", f"Path is protected by policy ('{pattern}'); confirm before modifying: {rel_posix}")
 
-        if scope is not None and scope.allowed_paths:
-            if not any(match_glob(rel_posix, pat) for pat in scope.allowed_paths):
-                return (
-                    "deny",
-                    f"Path '{rel_posix}' is outside active Carbon scope allowed_paths={scope.allowed_paths}",
-                )
+        if scope is not None:
+            for pattern in scope.forbidden_files:
+                if match_glob(rel_posix, pattern):
+                    return ("deny", f"Path '{rel_posix}' matches spec forbidden_files pattern '{pattern}'")
+            for pattern in scope.test_files:
+                if match_glob(rel_posix, pattern):
+                    return ("deny", f"Path '{rel_posix}' is protected by spec test_files pattern '{pattern}'")
+            if scope.allowed_paths:
+                if not any(match_glob(rel_posix, pat) for pat in scope.allowed_paths):
+                    return (
+                        "deny",
+                        f"Path '{rel_posix}' is outside active Carbon scope allowed_paths={scope.allowed_paths}",
+                    )
 
     return ("allow", f"Path allowed ({mode}): {rel_posix}")
 

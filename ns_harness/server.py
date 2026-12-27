@@ -286,7 +286,50 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 self._send_json(200, {"kind": kind, "target": target, "decision": decision, "reason": reason, "tokens_used": 0})
                 return
 
+            if self.path == "/api/spec/load":
+                from .spec import SpecValidationError, load_spec
+
+                task_id = str(data.get("task_id") or "").strip()
+                spec_path_raw = str(data.get("spec_path") or "").strip()
+                if spec_path_raw:
+                    spec_path = Path(spec_path_raw)
+                elif task_id:
+                    spec_path = current_root / "specs" / f"{task_id}.json"
+                else:
+                    self._send_json(400, {"error": "Provide task_id or spec_path."})
+                    return
+                try:
+                    spec = load_spec(spec_path, current_root)
+                except SpecValidationError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                locked_scope = ActiveScope.from_spec(spec)
+                save_active_scope(current_root, locked_scope)
+                state["active_spec"] = spec.to_dict()
+                self._send_json(200, {"active_scope": locked_scope.to_dict(), "spec": spec.to_dict()})
+                return
+
+            if self.path == "/api/spec/unload":
+                if not data.get("confirm"):
+                    self._send_json(400, {"error": "Missing confirm: true"})
+                    return
+                clear_active_scope(current_root)
+                state["active_spec"] = None
+                self._send_json(200, {"active_scope": None, "spec": None})
+                return
+
             if self.path == "/api/scope":
+                if scope is not None and scope.spec_locked:
+                    self._send_json(
+                        409,
+                        {
+                            "error": (
+                                "spec loaded; allowed_paths is read-only. "
+                                "Use POST /api/spec/load to switch task, or POST /api/spec/unload to exit spec mode."
+                            )
+                        },
+                    )
+                    return
                 action = str(data.get("action") or "set")
                 if action == "clear":
                     clear_active_scope(current_root)
@@ -298,7 +341,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     invariants=[str(i).strip() for i in (data.get("invariants") or []) if str(i).strip()],
                 )
                 save_active_scope(current_root, new_scope)
-                self._send_json(200, {"active_scope": new_scope.to_dict()})
+                self._send_json(200, {"active_scope": new_scope.to_dict(), "deprecated": True})
                 return
 
             if self.path == "/api/verify":
