@@ -37,6 +37,33 @@ class TestCodingSandbox(unittest.TestCase):
             for tool in sb.tool_schemas():
                 self.assertIn("do not", tool["description"].lower())
 
+    def test_spec_lock_blocks_test_files_and_forbidden_files(self) -> None:
+        from ns_harness.policy import ActiveScope, save_active_scope
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "tests" / "test_app.py").write_text("assert True\n", encoding="utf-8")
+            save_active_scope(
+                root,
+                ActiveScope(
+                    task="spec-lock-demo",
+                    allowed_paths=["src/**"],
+                    test_files=["tests/**"],
+                    forbidden_files=[".env", "secrets/**"],
+                    spec_hash="a" * 64,
+                    spec_locked=True,
+                ),
+            )
+            sb = CodingSandbox(root)
+            self.assertTrue(sb.replace_in_file("src/app.py", "x = 1", "x = 2").startswith("OK:"))
+            self.assertTrue(sb.replace_in_file("tests/test_app.py", "assert True", "assert False").startswith("DENIED:"))
+            self.assertTrue(sb.write_file("tests/test_new.py", "pass\n").startswith("DENIED:"))
+            self.assertTrue(sb.write_file("secrets/token.txt", "abc").startswith("DENIED:"))
+            self.assertTrue(sb.write_file("../escape.py", "bad").startswith("DENIED:"))
+
 
 if __name__ == "__main__":
     unittest.main()

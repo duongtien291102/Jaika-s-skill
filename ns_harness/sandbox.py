@@ -63,6 +63,9 @@ class CodingSandbox:
         return truncate_for_context("\n".join([header] + sliced), self.policy.budget.max_tool_output_chars)
 
     def write_file(self, path: str, content: str) -> str:
+        raw_target = self.workspace_root / path
+        if raw_target.is_symlink():
+            return f"DENIED: Refusing to write through symlink: {path}"
         decision, reason = check_path_access(
             path, self.workspace_root, self.policy, scope=self._scope(), mode="write"
         )
@@ -76,6 +79,9 @@ class CodingSandbox:
 
     def replace_in_file(self, path: str, old_text: str, new_text: str) -> str:
         """Surgical exact-string replacement to avoid rewriting full files and save tokens."""
+        raw_target = self.workspace_root / path
+        if raw_target.is_symlink():
+            return f"DENIED: Refusing to edit through symlink: {path}"
         decision, reason = check_path_access(
             path, self.workspace_root, self.policy, scope=self._scope(), mode="write"
         )
