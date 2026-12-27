@@ -202,6 +202,7 @@ def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str
 
 PICK_COOLDOWN_S = 1.0
 HEARTBEAT_INTERVAL_S = 5.0
+DEFAULT_INSPECT_TIMEOUT_S = 600.0
 _PICK_LOCK = threading.Lock()
 _PICK_LAST = 0.0
 _JOBS_LOCK = threading.Lock()
@@ -363,37 +364,30 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
             if self.path == "/api/history":
                 self._send_json(200, {"history": list_reports(limit=25)})
                 return
-            if self.path == "/api/project-inspect-stream":
-                folder_raw = str(data.get("folder") or "").strip()
-                try:
-                    target = _validate_folder(folder_raw) if folder_raw else workspace_root
-                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
-                    self._send_json(400, {"error": str(exc)})
-                    return
-                run_tests = bool(data.get("run_tests", True))
-                persist = bool(data.get("persist_history", True))
-                self._stream_project_inspect(target, run_tests=run_tests, persist=persist)
-                return
-
-            if self.path == "/api/cancel":
-                job_id = str(data.get("job_id") or "").strip()
-                if not job_id:
-                    self._send_json(400, {"error": "Missing job_id"})
-                    return
+            if self.path == "/api/jobs":
+                now_mono = time.monotonic()
                 with _JOBS_LOCK:
-                    job = _JOBS.get(job_id)
-                    if not job:
-                        self._send_json(404, {"error": "unknown job_id"})
-                        return
-                    job["cancelled"] = True
-                    proc = job.get("proc")
-                killed_pids = _kill_process_tree(proc) if proc is not None else []
-                self._send_json(200, {"cancelled": True, "job_id": job_id, "killed_pids": killed_pids})
+                    active = [
+                        {
+                            "job_id": jid,
+                            "folder": info["folder"],
+                            "elapsed_s": round(now_mono - info["start_time"], 1),
+                            "cancelled": bool(info.get("cancelled")),
+                            "timed_out": bool(info.get("timed_out")),
+                        }
+                        for jid, info in _JOBS.items()
+                    ]
+                self._send_json(200, {"jobs": active})
                 return
-
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
-        def _stream_project_inspect(self, target: Path, run_tests: bool = True, persist: bool = True) -> None:
+        def _stream_project_inspect(
+            self,
+            target: Path,
+            run_tests: bool = True,
+            persist: bool = True,
+            timeout_s: float = DEFAULT_INSPECT_TIMEOUT_S,
+        ) -> None:
             from .history import save_report
             from .project_runner import (
                 ANSI_RE,
@@ -413,6 +407,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 "start_time": start_mono,
                 "folder": str(target),
                 "cancelled": False,
+                "timed_out": False,
             }
             with _JOBS_LOCK:
                 _JOBS[job_id] = job_entry
@@ -547,10 +542,21 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                                 job_entry["proc"] = proc
 
                             log_lines: list[str] = []
+                            stop_wd = threading.Event()
+
+                            def _watchdog(p: subprocess.Popen[bytes] = proc, evt: threading.Event = stop_wd) -> None:
+                                if not evt.wait(timeout_s) and p.poll() is None:
+                                    job_entry["timed_out"] = True
+                                    _send_event("log", {"line": f"TIMEOUT: killed after {timeout_s}s", "source": "runner"})
+                                    _kill_process_tree(p)
+
+                            wd_thread = threading.Thread(target=_watchdog, daemon=True)
+                            wd_thread.start()
+
                             assert proc.stdout is not None
                             try:
                                 for raw_line in iter(proc.stdout.readline, b""):
-                                    if job_entry["cancelled"] or disconnected.is_set():
+                                    if job_entry["cancelled"] or job_entry["timed_out"] or disconnected.is_set():
                                         break
                                     text_line = ANSI_RE.sub("", raw_line.decode("utf-8", errors="replace")).rstrip("\r\n")
                                     safe_line = mask_secrets(text_line)
@@ -558,9 +564,14 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                                     if not _send_event("log", {"line": safe_line, "source": "stdout"}):
                                         break
                             finally:
-                                if job_entry["cancelled"] or disconnected.is_set():
+                                stop_wd.set()
+                                if job_entry["cancelled"] or job_entry["timed_out"] or disconnected.is_set():
                                     _kill_process_tree(proc)
-                                proc.wait(timeout=10)
+                                try:
+                                    proc.wait(timeout=10)
+                                except subprocess.TimeoutExpired:
+                                    proc.kill()
+                                wd_thread.join(timeout=1.0)
                                 with _JOBS_LOCK:
                                     job_entry["proc"] = None
 
@@ -568,13 +579,21 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                             if rc != 0:
                                 rc_final = rc
                             tail = "\n".join(log_lines)[-6000:].strip()
-                            kind = "skip" if job_entry["cancelled"] else ("pass" if rc == 0 else "fail")
+                            if job_entry["cancelled"]:
+                                kind = "skip"
+                                prefix = "Cancelled by user.\n"
+                            elif job_entry["timed_out"]:
+                                kind = "fail"
+                                prefix = f"Timed out after {timeout_s}s.\n"
+                            else:
+                                kind = "pass" if rc == 0 else "fail"
+                                prefix = ""
                             items.append({
                                 "kind": kind,
                                 "scope": "command",
                                 "title": plan["name"],
                                 "file": "",
-                                "detail": ("Cancelled by user.\n" if job_entry["cancelled"] else "") + f"exit={rc}\n{tail}".strip(),
+                                "detail": prefix + f"exit={rc}\n{tail}".strip(),
                             })
 
                 elapsed_ms = round((time.monotonic() - start_mono) * 1000, 2)
@@ -583,8 +602,9 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     "project": target.name,
                     "root": str(target),
                     "date": datetime.now(timezone.utc).isoformat(),
-                    "passed": (not has_fail) and (not job_entry["cancelled"]),
+                    "passed": (not has_fail) and (not job_entry["cancelled"]) and (not job_entry["timed_out"]),
                     "cancelled": bool(job_entry["cancelled"]),
+                    "timed_out": bool(job_entry["timed_out"]),
                     "source_files": len(files),
                     "manifests": manifests,
                     "excluded_sensitive": excluded,
@@ -602,12 +622,14 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     except OSError:
                         pass
 
+                final_rc = -1 if job_entry["cancelled"] else (-2 if job_entry["timed_out"] else rc_final)
                 _send_event(
                     "done",
                     {
                         "job_id": job_id,
-                        "rc": -1 if job_entry["cancelled"] else rc_final,
+                        "rc": final_rc,
                         "cancelled": bool(job_entry["cancelled"]),
+                        "timed_out": bool(job_entry["timed_out"]),
                         "passed": report["passed"],
                         "duration_s": round(elapsed_ms / 1000.0, 2),
                         "report_path": report_path,
@@ -621,7 +643,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     _JOBS.pop(job_id, None)
                 if proc_left is not None and proc_left.poll() is None:
                     _kill_process_tree(proc_left)
-                hb_thread.join(timeout=1.0)
+                hb_thread.join(timeout=2.0)
 
         def do_POST(self) -> None:  # noqa: N802
             global _PICK_LAST
@@ -735,7 +757,10 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         return
                     job["cancelled"] = True
                     proc = job.get("proc")
-                killed_pids = _kill_process_tree(proc) if proc is not None else []
+                if proc is None or proc.poll() is not None:
+                    self._send_json(200, {"cancelled": False, "already_finished": True, "job_id": job_id, "killed_pids": []})
+                    return
+                killed_pids = _kill_process_tree(proc)
                 self._send_json(200, {"cancelled": True, "job_id": job_id, "killed_pids": killed_pids})
                 return
 

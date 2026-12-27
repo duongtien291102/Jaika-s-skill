@@ -64,6 +64,15 @@ class TestRattleSSEAndCancel(unittest.TestCase):
                 resp.read()
                 conn.close()
                 self.assertEqual(resp.status, 404)
+
+                # 3. GET /api/jobs returns empty active list
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", "/api/jobs")
+                resp = conn.getresponse()
+                jobs_body = json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(jobs_body["jobs"], [])
             finally:
                 server.shutdown()
                 server.server_close()
