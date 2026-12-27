@@ -90,6 +90,16 @@ const els = {
   workspaceLabel: document.getElementById("workspace-active-label"),
   btnPickWorkspace: document.getElementById("btn-pick-workspace"),
   btnSetWorkspace: document.getElementById("btn-set-workspace"),
+  taskSpecSelect: document.getElementById("task-spec-select"),
+  btnRefreshSpecs: document.getElementById("btn-refresh-specs"),
+  btnPreviewSpec: document.getElementById("btn-preview-spec"),
+  taskSpecSummary: document.getElementById("task-spec-summary"),
+  taskSpecPreview: document.getElementById("task-spec-preview"),
+  taskPrompt: document.getElementById("task-prompt-input"),
+  taskDemo: document.getElementById("task-demo-checkbox"),
+  btnRunTask: document.getElementById("btn-run-task"),
+  taskElapsed: document.getElementById("task-elapsed"),
+  taskResult: document.getElementById("task-result"),
 };
 
 function getApiBase() {
@@ -191,6 +201,7 @@ async function checkConnection() {
       if (st.active_scope) {
         els.scopeStatus.textContent = `Scope locked: ${JSON.stringify(st.active_scope.allowed_paths)}`;
       }
+      await loadSpecs();
       return;
     }
   } catch {
@@ -292,6 +303,7 @@ async function setWorkspace(pathOverride) {
       ? `Scope locked: ${JSON.stringify(data.active_scope.allowed_paths)}`
       : "Scope: chưa khóa (tất cả tệp hợp lệ ngoài forbidden_paths).";
     els.gatesList.innerHTML = `<li class="empty-note">Đã chuyển sang workspace mới. Nhấn "Chạy Verify" để kiểm tra.</li>`;
+    await loadSpecs();
   } catch {
     els.workspaceLabel.textContent = "Lỗi: không kết nối được tới haness_be.";
   }
@@ -369,6 +381,140 @@ els.btnClearScope.addEventListener("click", () => updateScope("clear"));
 els.btnRunVerify.addEventListener("click", runVerify);
 els.btnPickWorkspace?.addEventListener("click", pickWorkspaceFolder);
 els.btnSetWorkspace?.addEventListener("click", () => setWorkspace());
+els.btnRefreshSpecs?.addEventListener("click", loadSpecs);
+els.btnPreviewSpec?.addEventListener("click", previewSelectedSpec);
+els.taskSpecSelect?.addEventListener("change", updateSpecSummary);
+els.btnRunTask?.addEventListener("click", runSpecTask);
+
+let loadedSpecsCache = [];
+
+function updateSpecSummary() {
+  if (!els.taskSpecSelect || !els.taskSpecSummary) return;
+  const tid = els.taskSpecSelect.value;
+  const item = loadedSpecsCache.find((s) => s.task_id === tid);
+  if (!item) {
+    els.taskSpecSummary.textContent = "Chọn một spec để xem phạm vi được khóa và số lượng requires / ensures.";
+    return;
+  }
+  if (!item.valid) {
+    els.taskSpecSummary.textContent = `INVALID: ${item.error}`;
+    return;
+  }
+  els.taskSpecSummary.textContent = `${item.requires_count} requires · ${item.ensures_count} ensures · allowed: ${(item.allowed_paths || []).join(", ")} · hash: ${(item.hash || "").slice(0, 12)}...`;
+}
+
+async function loadSpecs() {
+  if (!els.taskSpecSelect) return;
+  if (!backendOnline) {
+    els.taskSpecSelect.innerHTML = `<option value="">(cần kết nối haness_be)</option>`;
+    return;
+  }
+  try {
+    const res = await fetch(`${getApiBase()}/api/specs`, {
+      headers: { "X-Requested-With": "fetch" },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    loadedSpecsCache = data.specs || [];
+    if (loadedSpecsCache.length === 0) {
+      els.taskSpecSelect.innerHTML = `<option value="">(chưa có spec trong &lt;workspace&gt;/specs/)</option>`;
+    } else {
+      els.taskSpecSelect.innerHTML = loadedSpecsCache
+        .map(
+          (s) =>
+            `<option value="${escapeHtml(s.task_id)}">${escapeHtml(s.task_id)}${s.valid ? "" : " (INVALID)"}</option>`
+        )
+        .join("");
+    }
+    updateSpecSummary();
+  } catch {
+    els.taskSpecSelect.innerHTML = `<option value="">(không tải được danh sách spec)</option>`;
+  }
+}
+
+async function previewSelectedSpec() {
+  if (!els.taskSpecPreview || !els.taskSpecSelect) return;
+  if (!els.taskSpecPreview.hidden) {
+    els.taskSpecPreview.hidden = true;
+    return;
+  }
+  const tid = els.taskSpecSelect.value;
+  if (!tid || !backendOnline) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/specs/${encodeURIComponent(tid)}`, {
+      headers: { "X-Requested-With": "fetch" },
+    });
+    const data = await res.json();
+    els.taskSpecPreview.textContent = JSON.stringify(data, null, 2);
+    els.taskSpecPreview.hidden = false;
+  } catch {
+    els.taskSpecPreview.textContent = "Không tải được chi tiết spec.";
+    els.taskSpecPreview.hidden = false;
+  }
+}
+
+async function runSpecTask() {
+  if (!els.taskResult || !els.btnRunTask) return;
+  if (!backendOnline) {
+    els.taskResult.dataset.state = "fail";
+    els.taskResult.textContent = "Cần kết nối haness_be (http://127.0.0.1:8766) để chạy task.";
+    return;
+  }
+  const specId = (els.taskSpecSelect?.value || "").trim();
+  const prompt = (els.taskPrompt?.value || "").trim();
+  const useDemo = Boolean(els.taskDemo?.checked);
+  if (!specId || !prompt) {
+    els.taskResult.dataset.state = "fail";
+    els.taskResult.textContent = "Vui lòng chọn Spec và nhập Prompt trước khi chạy.";
+    return;
+  }
+
+  const startedAt = Date.now();
+  els.btnRunTask.disabled = true;
+  els.btnRunTask.textContent = "Đang chạy...";
+  els.taskResult.dataset.state = "loading";
+  els.taskResult.textContent = "Đang chạy: spec → carbon → hydrogen → integrity → rattel verify (ước tính 60–120s nếu có test dài)...";
+  const timer = setInterval(() => {
+    const s = Math.floor((Date.now() - startedAt) / 1000);
+    if (els.taskElapsed) els.taskElapsed.textContent = `${s}s`;
+    if (s >= 120 && els.taskResult.dataset.state === "loading") {
+      els.taskResult.textContent = `Task vẫn đang chạy (${s}s). Có thể mất vài phút. Nếu muốn hủy, hãy restart haness_be.`;
+    }
+  }, 1000);
+
+  try {
+    const res = await fetch(`${getApiBase()}/api/run-task`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ spec_id: specId, prompt, use_demo: useDemo, call_rattel: true, run_tests: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      els.taskResult.dataset.state = "fail";
+      els.taskResult.textContent = `HTTP ${res.status}: ${data.error || res.statusText}`;
+      return;
+    }
+    const ok = Boolean(data.passed);
+    els.taskResult.dataset.state = ok ? "pass" : "fail";
+    const led = data.ledger || {};
+    const lines = [
+      `${ok ? "PASSED" : "FAILED"} · run_id=${data.run_id} · ${data.duration_s}s · mode=${data.mode}`,
+      `spec_hash=${(data.spec_hash || "").slice(0, 16)}... · integrity=${data.integrity?.passed ? "OK" : "VIOLATION"}`,
+      `ledger: carbon=${led.carbon_calls ?? 0}, hydrogen=${led.hydrogen_calls ?? 0}, zero_token_gates=${led.zero_token_local_checks ?? 0}`,
+    ];
+    if (data.verify_error) lines.push(`verify_error: ${data.verify_error}`);
+    if (data.report_path) lines.push(`report: ${data.report_path}`);
+    els.taskResult.textContent = lines.join("\n");
+    if (els.taskElapsed) els.taskElapsed.textContent = `${data.duration_s}s`;
+  } catch (err) {
+    els.taskResult.dataset.state = "fail";
+    els.taskResult.textContent = `Lỗi kết nối: ${err?.message || err}`;
+  } finally {
+    clearInterval(timer);
+    els.btnRunTask.disabled = false;
+    els.btnRunTask.textContent = "Chạy Task";
+  }
+}
 
 for (const chip of document.querySelectorAll(".chip-btn")) {
   chip.addEventListener("click", () => {

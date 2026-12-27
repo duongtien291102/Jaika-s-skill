@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -43,6 +43,41 @@
           <button id="btn-set-workspace" type="button" class="btn btn-primary">Áp dụng</button>
         </div>
       </div>
+    </section>
+
+    <section class="panel task-runner-panel" aria-label="Chạy task theo spec">
+      <div class="panel-header">
+        <div>
+          <h2>Chạy Task (Spec → Carbon/Hydrogen → Integrity → Rattle Verify)</h2>
+          <p class="panel-note">Đọc spec từ <code>&lt;workspace&gt;/specs/*.json</code>, tự khóa <code>test_files</code> và tự gỡ lock sau khi chạy xong.</p>
+        </div>
+        <span id="task-elapsed" class="mono subtle-tag">idle</span>
+      </div>
+
+      <div class="task-form">
+        <div class="task-row">
+          <label class="api-label" for="task-spec-select">Spec</label>
+          <select id="task-spec-select" aria-label="Chọn spec">
+            <option value="">(chưa có spec trong workspace)</option>
+          </select>
+          <button id="btn-refresh-specs" type="button" class="btn btn-secondary">Tải lại</button>
+          <button id="btn-preview-spec" type="button" class="btn btn-ghost">Xem chi tiết</button>
+        </div>
+        <p id="task-spec-summary" class="panel-note mono">Chọn một spec để xem phạm vi được khóa và số lượng requires / ensures.</p>
+        <pre id="task-spec-preview" class="task-preview" hidden></pre>
+
+        <textarea id="task-prompt-input" rows="3" placeholder="Mô tả task (ví dụ: Fix BUG-11 Monte Carlo seed handling ở biên uint32)"></textarea>
+
+        <div class="task-actions">
+          <label class="task-check">
+            <input id="task-demo-checkbox" type="checkbox" checked>
+            Chạy Demo Simulation (0 USD, không cần GEMINI_API_KEY)
+          </label>
+          <button id="btn-run-task" type="button" class="btn btn-primary">Chạy Task</button>
+        </div>
+      </div>
+
+      <div id="task-result" class="task-result" data-state="idle">Chưa chạy task nào.</div>
     </section>
 
     <section class="metrics-grid" aria-label="Chỉ số token tổng quan">
@@ -160,6 +195,6 @@
     <p>Jaika-s-skill · Nhánh <code>haness_fe</code> · Kết nối API nhánh <code>haness_be</code> tại <code>127.0.0.1:8766</code>.</p>
   </footer>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
