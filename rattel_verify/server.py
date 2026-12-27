@@ -404,6 +404,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
             self,
             target: Path,
             run_tests: bool = True,
+            run_fuzz: bool = False,
             persist: bool = True,
             timeout_s: float = DEFAULT_INSPECT_TIMEOUT_S,
         ) -> None:
@@ -619,6 +620,17 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                                 "detail": prefix + f"exit={rc}\n{tail}".strip(),
                             })
 
+                fuzz_report: dict[str, Any] | None = None
+                if run_fuzz and not job_entry["cancelled"] and not job_entry["timed_out"]:
+                    from .fuzzer import fuzz_project, fuzz_to_inspect_items
+
+                    _send_event("log", {"job_id": job_id, "line": "$ rattel auto-fuzz (0-token edge/property cases)"})
+                    fuzz_report = fuzz_project(target, files=files)
+                    fuzz_items = fuzz_to_inspect_items(fuzz_report)
+                    items.extend(fuzz_items)
+                    for fi in fuzz_items:
+                        _send_event("log", {"job_id": job_id, "line": f"[{fi['kind'].upper()}] {fi['title']}"})
+
                 elapsed_ms = round((time.monotonic() - start_mono) * 1000, 2)
                 has_fail = any(i["kind"] == "fail" for i in items)
                 report: dict[str, Any] = {
@@ -636,6 +648,8 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     "elapsed_ms": elapsed_ms,
                     "items": items,
                 }
+                if fuzz_report is not None:
+                    report["fuzz"] = fuzz_report
                 report_path = ""
                 if persist and not job_entry["cancelled"]:
                     try:
@@ -737,8 +751,9 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     )
                     return
                 run_tests = bool(data.get("run_tests", True))
+                run_fuzz = bool(data.get("run_fuzz", False))
                 persist = bool(data.get("persist_history", True))
-                inspect_rep = inspect_project(target, run_tests=run_tests, persist_history=persist)
+                inspect_rep = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=persist)
                 report_path = ""
                 if inspect_rep.get("history_id"):
                     report_path = str(Path.home() / ".rattel" / "results" / f"{inspect_rep['history_id']}.json")
@@ -823,8 +838,9 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     self._send_json(400, {"error": str(exc)})
                     return
                 run_tests = bool(data.get("run_tests", True))
+                run_fuzz = bool(data.get("run_fuzz", False))
                 persist = bool(data.get("persist_history", True))
-                result = inspect_project(target, run_tests=run_tests, persist_history=persist)
+                result = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=persist)
                 self._send_json(200, result)
                 return
 
@@ -836,8 +852,27 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     self._send_json(400, {"error": str(exc)})
                     return
                 run_tests = bool(data.get("run_tests", True))
+                run_fuzz = bool(data.get("run_fuzz", False))
                 persist = bool(data.get("persist_history", True))
-                self._stream_project_inspect(target, run_tests=run_tests, persist=persist)
+                if run_fuzz:
+                    self._stream_project_inspect(target, run_tests=run_tests, run_fuzz=True, persist=persist)
+                else:
+                    self._stream_project_inspect(target, run_tests=run_tests, persist=persist)
+                return
+
+            if self.path == "/api/fuzz":
+                from .fuzzer import fuzz_project
+
+                folder_raw = str(data.get("folder") or "").strip()
+                try:
+                    target = _validate_folder(folder_raw) if folder_raw else workspace_root
+                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                max_cases = int(data.get("cases", 25))
+                seed = int(data.get("seed", 42))
+                result = fuzz_project(target, max_cases=max_cases, seed=seed)
+                self._send_json(200, result)
                 return
 
             if self.path == "/api/cancel":

@@ -82,7 +82,14 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     import json
     from .project_runner import inspect_project
 
-    report = inspect_project(args.folder, run_tests=not args.no_tests, persist_history=not args.no_history)
+    report = inspect_project(
+        args.folder,
+        run_tests=not args.no_tests,
+        run_fuzz=bool(args.fuzz),
+        fuzz_cases=int(args.fuzz_cases),
+        fuzz_seed=int(args.fuzz_seed),
+        persist_history=not args.no_history,
+    )
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -93,6 +100,26 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         )
         for item in report["items"]:
             print(f"  [{item['kind'].upper()}] {item['title']} — {item['detail'].splitlines()[0][:140]}")
+    return 0 if report["passed"] else 1
+
+
+def _cmd_fuzz(args: argparse.Namespace) -> int:
+    import json
+    from .fuzzer import fuzz_project
+
+    report = fuzz_project(args.folder, max_cases=int(args.cases), seed=int(args.seed))
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        status = "PASS" if report["passed"] else "FAIL"
+        print(
+            f"Rattel Auto-Fuzz (0-token): {status} | targets={report['targets_tested']}/{report['targets_discovered']} | "
+            f"cases={report['total_cases_run']} (pass={report['passed_cases']}, precond_skip={report['precondition_filtered']}, "
+            f"handled={report['handled_rejections']}) | {report['elapsed_ms']} ms"
+        )
+        for f in report["failures"]:
+            inputs_str = ", ".join(f"{k}={v}" for k, v in (f.get("inputs") or {}).items())
+            print(f"  [FAIL] {f['file']}:{f['function']}({inputs_str}) -> {f['exception']}: {f['message']}")
     return 0 if report["passed"] else 1
 
 
@@ -137,9 +164,19 @@ def main(argv: list[str] | None = None) -> int:
     p_inspect = sub.add_parser("inspect", help="Quét dự án đa ngôn ngữ (Node/Go/Rust/Python/.NET), che secret và chạy test.")
     p_inspect.add_argument("folder", nargs="?", default=".")
     p_inspect.add_argument("--no-tests", action="store_true")
+    p_inspect.add_argument("--fuzz", action="store_true", help="Tự sinh case biên/ngẫu nhiên 0-token cho hàm Python thuần.")
+    p_inspect.add_argument("--fuzz-cases", type=int, default=25)
+    p_inspect.add_argument("--fuzz-seed", type=int, default=42)
     p_inspect.add_argument("--no-history", action="store_true")
     p_inspect.add_argument("--json", action="store_true")
     p_inspect.set_defaults(func=_cmd_inspect)
+
+    p_fuzz = sub.add_parser("fuzz", help="Tự sinh case biên & ngẫu nhiên 0-token để tìm crash/vi phạm @contract.")
+    p_fuzz.add_argument("folder", nargs="?", default=".")
+    p_fuzz.add_argument("--cases", type=int, default=25, help="Số case tự sinh mỗi hàm (mặc định 25).")
+    p_fuzz.add_argument("--seed", type=int, default=42, help="Seed cố định để tái lập kết quả.")
+    p_fuzz.add_argument("--json", action="store_true")
+    p_fuzz.set_defaults(func=_cmd_fuzz)
 
     p_hist = sub.add_parser("history", help="Xem lịch sử các lần chạy đã lưu trong ~/.rattel/results.")
     p_hist.add_argument("--limit", type=int, default=20)

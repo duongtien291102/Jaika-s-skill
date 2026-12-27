@@ -238,10 +238,13 @@ def inspect_project(
     folder: str | Path,
     *,
     run_tests: bool = True,
+    run_fuzz: bool = False,
+    fuzz_cases: int = 25,
+    fuzz_seed: int = 42,
     persist_history: bool = True,
     history_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Scan a multi-language repository, check Rattle AST contracts, optionally run tests, and save history."""
+    """Scan a multi-language repository, check Rattle AST contracts, optionally run tests/fuzzing, and save history."""
     start = time.perf_counter()
     root = Path(folder).resolve()
     if not root.is_dir():
@@ -282,6 +285,13 @@ def inspect_project(
             for plan in plans:
                 items.append(_run_plan(plan))
 
+    fuzz_report: dict[str, Any] | None = None
+    if run_fuzz:
+        from .fuzzer import fuzz_project, fuzz_to_inspect_items
+
+        fuzz_report = fuzz_project(root, max_cases=fuzz_cases, seed=fuzz_seed, files=files)
+        items.extend(fuzz_to_inspect_items(fuzz_report))
+
     has_fail = any(i["kind"] == "fail" for i in items)
     elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
     report: dict[str, Any] = {
@@ -297,6 +307,8 @@ def inspect_project(
         "elapsed_ms": elapsed_ms,
         "items": items,
     }
+    if fuzz_report is not None:
+        report["fuzz"] = fuzz_report
     if persist_history:
         try:
             saved_path = save_report(report, history_dir=history_dir)
