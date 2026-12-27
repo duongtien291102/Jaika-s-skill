@@ -139,7 +139,7 @@ def _validate_folder(path_str: str) -> Path:
     cfg = Path.home() / ".rattel" / "allowed_roots.json"
     if cfg.exists():
         try:
-            data = json.loads(cfg.read_text(encoding="utf-8"))
+            data = json.loads(cfg.read_text(encoding="utf-8-sig"))
             if not isinstance(data, list):
                 raise ValueError("allowed_roots.json must be a JSON array")
             allowed = [Path(x).expanduser().resolve() for x in data]
