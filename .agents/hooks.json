@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python scripts/hook_runner.py pre-tool || python3 scripts/hook_runner.py pre-tool",
+            "command": "python scripts/hook_runner.py pre-tool || python3 scripts/hook_runner.py pre-tool || py scripts/hook_runner.py pre-tool",
             "timeout": 10
           }
         ]
@@ -15,7 +15,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python scripts/hook_runner.py stop || python3 scripts/hook_runner.py stop",
+        "command": "python scripts/hook_runner.py stop || python3 scripts/hook_runner.py stop || py scripts/hook_runner.py stop",
         "timeout": 30
       }
     ]

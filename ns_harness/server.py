@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import tempfile
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -35,29 +39,158 @@ def run_isolated_simulation(scenario: str = "normal_fix") -> dict[str, Any]:
         return payload
 
 
-def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
-    state: dict[str, Any] = {"latest_simulation": None}
+def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str | None]:
+    """Open a native OS folder picker dialog and return (selected_path, error)."""
+    if os.name == "nt":
+        init_path = str(initial_dir) if initial_dir and initial_dir.is_dir() else ""
+        ps_script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$form = New-Object System.Windows.Forms.Form; "
+            "$form.TopMost = $true; $form.Width = 0; $form.Height = 0; "
+            "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "$dlg.Description = 'Chon thu muc source code'; "
+            "$dlg.ShowNewFolderButton = $false; "
+            "if ($env:JAIKA_INIT_DIR -and (Test-Path $env:JAIKA_INIT_DIR)) { $dlg.SelectedPath = $env:JAIKA_INIT_DIR }; "
+            "if ($dlg.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }"
+        )
+        env = os.environ.copy()
+        env["JAIKA_INIT_DIR"] = init_path
+        try:
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=env,
+            )
+            if proc.returncode != 0:
+                return None, (proc.stderr or "Folder dialog failed").strip()
+            return proc.stdout.strip(), None
+        except subprocess.TimeoutExpired:
+            return None, "Folder dialog timed out."
+        except OSError as exc:
+            return None, str(exc)
+    return None, "Native folder picker is only supported on Windows; please paste the folder path directly."
+
+
+PICK_COOLDOWN_S = 1.0
+_PICK_LOCK = threading.Lock()
+_PICK_LAST = 0.0
+_DEFAULT_ALLOWED_FE_PORTS = (5173, 8766)
+
+
+class SafeHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def _validate_folder(path_str: str) -> Path:
+    """Validate that a target path is an existing directory outside forbidden roots."""
+    p = Path(path_str).expanduser().resolve(strict=True)
+    if not p.is_dir():
+        raise ValueError(f"Not a directory: {p}")
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    forbidden_roots = [
+        Path("C:/Windows"),
+        Path("C:/Program Files"),
+        Path("C:/Program Files (x86)"),
+        Path.home() / "AppData",
+        Path.home() / ".config",
+        Path.home() / ".ssh",
+        Path.home() / ".aws",
+        Path.home() / ".kube",
+        Path.home() / ".docker",
+        Path.home() / ".npm",
+        Path.home() / ".netrc",
+    ]
+    for fb in forbidden_roots:
+        try:
+            if fb.exists() and p.is_relative_to(fb.resolve()):
+                if fb.name == "AppData" and p.is_relative_to(temp_root):
+                    # hardlink escape possible but low risk in local dev
+                    continue
+                raise ValueError(f"Path under forbidden root: {fb}")
+        except OSError:
+            continue
+    cfg = Path.home() / ".rattel" / "allowed_roots.json"
+    if cfg.exists():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                raise ValueError("allowed_roots.json must be a JSON array")
+            allowed = [Path(x).expanduser().resolve() for x in data]
+        except Exception as exc:
+            raise ValueError(f"Invalid ~/.rattel/allowed_roots.json: {exc}") from exc
+        if not allowed:
+            raise ValueError("~/.rattel/allowed_roots.json is empty; refusing all folders")
+        if not any(p.is_relative_to(a) for a in allowed):
+            raise ValueError("Path not in ~/.rattel/allowed_roots.json")
+    return p
+
+
+def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) -> type[BaseHTTPRequestHandler]:
+    state: dict[str, Any] = {"latest_simulation": None, "workspace_root": workspace_root}
+    max_body_bytes = 256 * 1024
+    origins = allowed_origins or {
+        f"http://{host}:{p}"
+        for host in ("127.0.0.1", "localhost")
+        for p in _DEFAULT_ALLOWED_FE_PORTS
+    }
 
     class HarnessAPIHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
+        def _apply_cors(self) -> None:
+            origin = self.headers.get("Origin", "")
+            if origin and origin in origins:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
         def _send_json(self, code: int, payload: dict[str, Any]) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "connect-src 'self' http://127.0.0.1:8765 http://127.0.0.1:8766 http://localhost:8765 http://localhost:8766; "
+                "img-src 'self' data:; frame-ancestors 'none'",
+            )
+            self._apply_cors()
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            # TODO: add Authorization when Phase 3 session tokens land
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Requested-With")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
 
+        def _check_post_guard(self) -> bool:
+            origin = self.headers.get("Origin", "")
+            if origin and origin not in origins:
+                self._send_json(403, {"error": f"Origin not allowed: {origin}"})
+                return False
+            if self.headers.get("X-Requested-With", "") != "fetch":
+                self._send_json(403, {"error": "Missing required header: X-Requested-With: fetch"})
+                return False
+            return True
+
         def do_OPTIONS(self) -> None:  # noqa: N802
+            origin = self.headers.get("Origin", "")
+            if origin and origin not in origins:
+                self.send_response(403)
+                self.end_headers()
+                return
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._apply_cors()
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            # TODO: add Authorization when Phase 3 session tokens land
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Requested-With")
+            self.send_header("Access-Control-Max-Age", "600")
             self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
@@ -65,10 +198,11 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
                 self._send_json(200, {"status": "ok", "service": "haness_be", "version": "0.1.0"})
                 return
             if self.path == "/api/state":
-                policy = load_policy(workspace_root)
-                scope = load_active_scope(workspace_root)
+                current_root: Path = state["workspace_root"]
+                policy = load_policy(current_root)
+                scope = load_active_scope(current_root)
                 self._send_json(200, {
-                    "workspace": str(workspace_root),
+                    "workspace": str(current_root),
                     "policy": policy.to_dict(),
                     "active_scope": scope.to_dict() if scope else None,
                     "latest_simulation": state["latest_simulation"],
@@ -77,33 +211,85 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
         def do_POST(self) -> None:  # noqa: N802
-            length = int(self.headers.get("Content-Length") or "0")
+            global _PICK_LAST
+            if self.headers.get("Transfer-Encoding"):
+                self.close_connection = True
+                self._send_json(411, {"error": "Transfer-Encoding is not supported; send Content-Length."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                self.close_connection = True
+                self._send_json(400, {"error": "Invalid Content-Length header."})
+                return
+            if length < 0:
+                self.close_connection = True
+                self._send_json(400, {"error": "Invalid Content-Length header."})
+                return
+            if length > max_body_bytes:
+                self.close_connection = True
+                self._send_json(413, {"error": f"Request body exceeds {max_body_bytes} bytes."})
+                return
             body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else "{}"
+            if not self._check_post_guard():
+                return
             try:
                 data = json.loads(body) if body.strip() else {}
             except json.JSONDecodeError as exc:
                 self._send_json(400, {"error": f"Invalid JSON: {exc.msg}"})
                 return
 
-            policy = load_policy(workspace_root)
-            scope = load_active_scope(workspace_root)
+            current_root: Path = state["workspace_root"]
+            policy = load_policy(current_root)
+            scope = load_active_scope(current_root)
+
+            if self.path == "/api/pick-folder":
+                with _PICK_LOCK:
+                    now = time.monotonic()
+                    if now - _PICK_LAST < PICK_COOLDOWN_S:
+                        self._send_json(429, {"error": "Folder picker cooldown active (1s)."})
+                        return
+                    _PICK_LAST = now
+                selected, err = pick_folder_dialog(current_root)
+                if err is not None:
+                    self._send_json(500, {"error": err})
+                    return
+                self._send_json(200, {"path": selected or "", "cancelled": not bool(selected)})
+                return
+
+            if self.path == "/api/workspace":
+                raw_path = str(data.get("path") or "").strip()
+                try:
+                    target = _validate_folder(raw_path) if raw_path else workspace_root
+                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                state["workspace_root"] = target
+                new_policy = load_policy(target)
+                new_scope = load_active_scope(target)
+                self._send_json(200, {
+                    "workspace": str(target),
+                    "policy": new_policy.to_dict(),
+                    "active_scope": new_scope.to_dict() if new_scope else None,
+                })
+                return
 
             if self.path == "/api/guard-check":
                 kind = str(data.get("kind") or "path_write")
                 target = str(data.get("target") or "")
                 if kind == "command":
-                    decision, reason = check_command(target, workspace_root, policy)
+                    decision, reason = check_command(target, current_root, policy)
                 elif kind == "path_read":
-                    decision, reason = check_path_access(target, workspace_root, policy, scope=scope, mode="read")
+                    decision, reason = check_path_access(target, current_root, policy, scope=scope, mode="read")
                 else:
-                    decision, reason = check_path_access(target, workspace_root, policy, scope=scope, mode="write")
+                    decision, reason = check_path_access(target, current_root, policy, scope=scope, mode="write")
                 self._send_json(200, {"kind": kind, "target": target, "decision": decision, "reason": reason, "tokens_used": 0})
                 return
 
             if self.path == "/api/scope":
                 action = str(data.get("action") or "set")
                 if action == "clear":
-                    clear_active_scope(workspace_root)
+                    clear_active_scope(current_root)
                     self._send_json(200, {"active_scope": None})
                     return
                 new_scope = ActiveScope(
@@ -111,14 +297,22 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
                     allowed_paths=[str(p).strip() for p in (data.get("allowed_paths") or []) if str(p).strip()],
                     invariants=[str(i).strip() for i in (data.get("invariants") or []) if str(i).strip()],
                 )
-                save_active_scope(workspace_root, new_scope)
+                save_active_scope(current_root, new_scope)
                 self._send_json(200, {"active_scope": new_scope.to_dict()})
                 return
 
             if self.path == "/api/verify":
                 run_tests = bool(data.get("run_tests", True))
-                report = run_verification(workspace_root, run_tests=run_tests)
-                self._send_json(200, report.to_dict())
+                folder_raw = str(data.get("folder") or "").strip()
+                try:
+                    target = _validate_folder(folder_raw) if folder_raw else current_root
+                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                report = run_verification(target, run_tests=run_tests)
+                payload = report.to_dict()
+                payload["workspace"] = str(target)
+                self._send_json(200, payload)
                 return
 
             if self.path == "/api/simulate":
@@ -135,4 +329,8 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
 
 def create_server(host: str = "127.0.0.1", port: int = 8766, workspace_root: Path | None = None) -> ThreadingHTTPServer:
     root = (workspace_root or Path.cwd()).resolve()
-    return ThreadingHTTPServer((host, port), make_handler(root))
+    ports = set(_DEFAULT_ALLOWED_FE_PORTS)
+    if port:
+        ports.add(port)
+    allowed_origins = {f"http://{h}:{p}" for h in ("127.0.0.1", "localhost") for p in ports}
+    return SafeHTTPServer((host, port), make_handler(root, allowed_origins=allowed_origins))

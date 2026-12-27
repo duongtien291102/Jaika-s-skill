@@ -1,8 +1,10 @@
+import http.client
 import json
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -70,7 +72,7 @@ class TestRouterAndServer(unittest.TestCase):
                 guard_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/guard-check",
                     data=json.dumps({"kind": "path_write", "target": ".env"}).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
                     method="POST",
                 )
                 with urllib.request.urlopen(guard_req, timeout=5) as resp:
@@ -81,13 +83,90 @@ class TestRouterAndServer(unittest.TestCase):
                 sim_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/simulate",
                     data=json.dumps({"scenario": "carbon_escalation"}).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
                     method="POST",
                 )
                 with urllib.request.urlopen(sim_req, timeout=10) as resp:
                     sim = json.loads(resp.read().decode("utf-8"))
                     self.assertTrue(sim["success"])
                     self.assertEqual(sim["escalations"], 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_security_guards_csrf_origin_body_and_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            server = create_server(host="127.0.0.1", port=0, workspace_root=Path(tmp))
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                # 1. Missing X-Requested-With -> 403
+                no_xrw = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scope",
+                    data=b'{"action":"clear"}',
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(no_xrw, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+
+                # 2. Disallowed Origin -> 403
+                bad_origin = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scope",
+                    data=b'{"action":"clear"}',
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Requested-With": "fetch",
+                        "Origin": "https://evil.example",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(bad_origin, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+
+                # 3. Oversized Content-Length (>256 KB) -> 413
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.putrequest("POST", "/api/guard-check")
+                conn.putheader("Content-Type", "application/json")
+                conn.putheader("X-Requested-With", "fetch")
+                conn.putheader("Content-Length", str(300 * 1024))
+                conn.endheaders()
+                resp = conn.getresponse()
+                resp.read()
+                conn.close()
+                self.assertEqual(resp.status, 413)
+
+                # 4. Forbidden system directory -> 400
+                bad_dir = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/workspace",
+                    data=json.dumps({"path": "C:/Windows"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(bad_dir, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+
+                # 5. OPTIONS preflight for allowed FE origin -> 204 + reflected CORS headers
+                opt_conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                opt_conn.request(
+                    "OPTIONS",
+                    "/api/scope",
+                    headers={
+                        "Origin": "http://127.0.0.1:5173",
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": "content-type, x-requested-with",
+                    },
+                )
+                opt_resp = opt_conn.getresponse()
+                opt_resp.read()
+                opt_conn.close()
+                self.assertEqual(opt_resp.status, 204)
+                self.assertEqual(opt_resp.getheader("Access-Control-Allow-Origin"), "http://127.0.0.1:5173")
+                self.assertEqual(opt_resp.getheader("Access-Control-Max-Age"), "600")
             finally:
                 server.shutdown()
                 server.server_close()
