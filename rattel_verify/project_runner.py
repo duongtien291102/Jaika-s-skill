@@ -169,10 +169,16 @@ def _detect_test_plans(root: Path, files: list[str], manifests: list[str]) -> li
     if has_py_tests:
         venv_py = root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
         py_exe = str(venv_py) if venv_py.is_file() else sys.executable
+        if (root / "tests").is_dir():
+            start_dir = "tests"
+        elif (root / "test").is_dir():
+            start_dir = "test"
+        else:
+            start_dir = "."
         plans.append({
             "name": "python unittest discover",
             "cwd": str(root),
-            "cmd": [py_exe, "-m", "unittest", "discover", "-v"],
+            "cmd": [py_exe, "-m", "unittest", "discover", "-s", start_dir, "-v"],
         })
 
     return plans

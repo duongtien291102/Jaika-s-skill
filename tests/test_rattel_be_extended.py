@@ -249,6 +249,23 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_python_unittest_discover_without_tests_init_py(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "src" / "math_ops.py").write_text("def double(x: int) -> int:\n    return x * 2\n", encoding="utf-8")
+            (root / "tests" / "test_math_ops.py").write_text(
+                "import unittest\nfrom src.math_ops import double\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_double(self):\n"
+                "        self.assertEqual(double(3), 6)\n",
+                encoding="utf-8",
+            )
+            report = inspect_project(root, run_tests=True, persist_history=False)
+            self.assertTrue(report["passed"], msg=str(report["items"]))
+            self.assertTrue(any(i["kind"] == "pass" and i["title"] == "python unittest discover" for i in report["items"]))
+
 
 if __name__ == "__main__":
     unittest.main()

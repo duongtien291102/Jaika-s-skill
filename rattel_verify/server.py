@@ -587,6 +587,10 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                                 if job_entry["cancelled"] or job_entry["timed_out"] or disconnected.is_set():
                                     _kill_process_tree(proc)
                                 try:
+                                    proc.stdout.close()
+                                except OSError:
+                                    pass
+                                try:
                                     proc.wait(timeout=10)
                                 except subprocess.TimeoutExpired:
                                     proc.kill()
