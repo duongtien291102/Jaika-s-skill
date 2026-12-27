@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -126,10 +126,18 @@
             <input id="project-folder-input" type="text" placeholder="Để trống = workspace hiện tại, hoặc D:\MyProject" style="min-width:260px;padding:7px 10px;border:1px solid var(--border-hairline);border-radius:6px;background:var(--bg-canvas);color:var(--ink-primary);font-family:var(--font-mono);font-size:12px;">
             <button id="btn-pick-folder" type="button" class="btn btn-secondary">Chọn thư mục...</button>
             <button id="btn-inspect-project" type="button" class="btn btn-primary">Chạy Inspect + Test</button>
+            <button id="btn-cancel-inspect" type="button" class="btn btn-ghost" disabled>Hủy</button>
             <button id="btn-scan-workspace" type="button" class="btn btn-secondary">Chỉ quét AST</button>
           </div>
         </div>
         <div id="workspace-summary" class="workspace-summary">Chưa thực hiện quét workspace.</div>
+        <div id="inspect-stream-panel" style="display:none;margin:10px 0;border:1px solid var(--border-hairline);border-radius:6px;background:var(--bg-canvas);overflow:hidden;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border-hairline);font-family:var(--font-mono);font-size:11.5px;color:var(--ink-muted);">
+            <span id="inspect-stream-status">Đang chạy...</span>
+            <span id="inspect-elapsed">0.0s</span>
+          </div>
+          <pre id="inspect-stream-log" style="margin:0;padding:10px;max-height:260px;overflow:auto;font-family:var(--font-mono);font-size:11.5px;line-height:1.45;white-space:pre-wrap;color:var(--ink-primary);"></pre>
+        </div>
         <div id="workspace-files-container" class="workspace-files"></div>
 
         <div class="sub-section">
@@ -149,6 +157,6 @@
     <p>Jaika-s-skill · Nhánh <code>rattel_fe</code> · Giao tiếp với nhánh <code>rattel_be</code> qua HTTP JSON (mặc định <code>127.0.0.1:8765</code>).</p>
   </footer>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

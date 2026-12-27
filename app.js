@@ -406,26 +406,12 @@ async function pickProjectFolder() {
   }
 }
 
-async function inspectProject() {
-  if (!backendOnline) {
-    els.workspaceSummary.textContent = "Cần kết nối tới rattel_be (python -m rattel_verify serve --port 8765) để quét dự án và chạy test.";
-    els.workspaceFiles.innerHTML = "";
-    return;
-  }
-  const folder = (document.getElementById("project-folder-input")?.value || "").trim();
-  els.workspaceSummary.textContent = "Đang kiểm tra dự án đa ngôn ngữ (0 LLM tokens)...";
-  const res = await fetch(`${getApiBase()}/api/project-inspect`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
-    body: JSON.stringify({ folder, run_tests: true, persist_history: true }),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    els.workspaceSummary.textContent = `ERROR: ${data.error || res.statusText}`;
-    return;
-  }
+let currentJobId = null;
+
+function renderInspectReport(data) {
   const exclCount = (data.excluded_sensitive || []).length;
-  els.workspaceSummary.textContent = `${data.passed ? "PASS" : "FAIL"} · ${data.project} · ${data.source_files} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${data.total_violations} vi phạm @contract · ${data.elapsed_ms} ms`;
+  const statusLabel = data.cancelled ? "CANCELLED" : (data.passed ? "PASS" : "FAIL");
+  els.workspaceSummary.textContent = `${statusLabel} · ${data.project} · ${data.source_files} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${data.total_violations} vi phạm @contract · ${data.elapsed_ms} ms`;
   els.workspaceFiles.innerHTML = (data.items || [])
     .map(
       (item) => `<div class="file-row">
@@ -437,7 +423,133 @@ async function inspectProject() {
       </div>`
     )
     .join("");
-  loadHistory();
+}
+
+async function cancelInspect() {
+  if (!currentJobId || !backendOnline) return;
+  const cancelBtn = document.getElementById("btn-cancel-inspect");
+  const statusEl = document.getElementById("inspect-stream-status");
+  if (cancelBtn) cancelBtn.disabled = true;
+  if (statusEl) statusEl.textContent = "Đang hủy...";
+  try {
+    await fetch(`${getApiBase()}/api/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ job_id: currentJobId }),
+    });
+  } catch {
+    if (statusEl) statusEl.textContent = "Lỗi gửi yêu cầu hủy.";
+  }
+}
+
+async function inspectProject() {
+  if (!backendOnline) {
+    els.workspaceSummary.textContent = "Cần kết nối tới rattel_be (python -m rattel_verify serve --port 8765) để quét dự án và chạy test.";
+    els.workspaceFiles.innerHTML = "";
+    return;
+  }
+  const folder = (document.getElementById("project-folder-input")?.value || "").trim();
+  const inspectBtn = document.getElementById("btn-inspect-project");
+  const cancelBtn = document.getElementById("btn-cancel-inspect");
+  const streamPanel = document.getElementById("inspect-stream-panel");
+  const streamStatus = document.getElementById("inspect-stream-status");
+  const elapsedEl = document.getElementById("inspect-elapsed");
+  const logEl = document.getElementById("inspect-stream-log");
+
+  els.workspaceSummary.textContent = "Đang khởi động SSE stream (0 LLM tokens)...";
+  els.workspaceFiles.innerHTML = "";
+  if (streamPanel) streamPanel.style.display = "block";
+  if (streamStatus) streamStatus.textContent = "Đang kết nối stream...";
+  if (elapsedEl) elapsedEl.textContent = "0.0s";
+  if (logEl) logEl.textContent = "";
+  if (inspectBtn) inspectBtn.disabled = true;
+  if (cancelBtn) cancelBtn.disabled = true;
+  currentJobId = null;
+
+  const appendLog = (line) => {
+    if (!logEl) return;
+    logEl.textContent += (logEl.textContent ? "\n" : "") + line;
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+
+  try {
+    const res = await fetch(`${getApiBase()}/api/project-inspect-stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ folder, run_tests: true, persist_history: true }),
+    });
+    if (!res.ok || !res.body) {
+      let msg = res.statusText;
+      try {
+        const errData = await res.json();
+        msg = errData.error || msg;
+      } catch {
+        // ignore JSON parse errors
+      }
+      els.workspaceSummary.textContent = `ERROR: ${msg}`;
+      if (streamStatus) streamStatus.textContent = `HTTP ${res.status}`;
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    const handleFrame = (frame) => {
+      let event = "message";
+      let dataStr = "";
+      for (const rawLine of frame.split("\n")) {
+        const line = rawLine.replace(/\r$/, "");
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataStr += line.slice(5).trim();
+      }
+      if (!dataStr) return;
+      let payload;
+      try {
+        payload = JSON.parse(dataStr);
+      } catch {
+        return;
+      }
+      if (event === "started") {
+        currentJobId = payload.job_id;
+        if (cancelBtn) cancelBtn.disabled = false;
+        if (streamStatus) streamStatus.textContent = `Job #${currentJobId} · đang chạy (${payload.source_files} tệp)`;
+        els.workspaceSummary.textContent = `Đang kiểm tra ${payload.folder} (Job #${currentJobId})...`;
+      } else if (event === "log") {
+        appendLog(payload.line || "");
+      } else if (event === "heartbeat") {
+        if (elapsedEl) elapsedEl.textContent = `${Number(payload.elapsed_s || 0).toFixed(1)}s`;
+      } else if (event === "done") {
+        if (elapsedEl) elapsedEl.textContent = `${Number(payload.duration_s || 0).toFixed(1)}s`;
+        if (streamStatus) {
+          streamStatus.textContent = payload.cancelled
+            ? `Đã hủy (#${payload.job_id})`
+            : (payload.passed ? `Hoàn tất PASS (#${payload.job_id})` : `Hoàn tất FAIL (#${payload.job_id})`);
+        }
+        if (payload.report) renderInspectReport(payload.report);
+        loadHistory();
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        handleFrame(frame);
+      }
+    }
+  } catch (err) {
+    els.workspaceSummary.textContent = `ERROR: Stream bị gián đoạn (${err?.message || err})`;
+    if (streamStatus) streamStatus.textContent = "Mất kết nối stream";
+  } finally {
+    currentJobId = null;
+    if (inspectBtn) inspectBtn.disabled = false;
+    if (cancelBtn) cancelBtn.disabled = true;
+  }
 }
 
 async function loadHistory() {
@@ -494,6 +606,7 @@ els.btnConnect.addEventListener("click", checkConnection);
 els.btnScan.addEventListener("click", scanWorkspace);
 document.getElementById("btn-pick-folder")?.addEventListener("click", pickProjectFolder);
 document.getElementById("btn-inspect-project")?.addEventListener("click", inspectProject);
+document.getElementById("btn-cancel-inspect")?.addEventListener("click", cancelInspect);
 document.getElementById("btn-refresh-history")?.addEventListener("click", loadHistory);
 
 populatePresets();
