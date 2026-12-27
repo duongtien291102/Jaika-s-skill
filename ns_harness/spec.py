@@ -199,7 +199,7 @@ def load_spec(spec_path: Path, workspace_root: Path) -> TaskSpec:
     if not path.is_file():
         raise SpecValidationError(f"Spec file not found: {path}")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise SpecValidationError(f"Invalid JSON in spec file {path}: {exc.msg}") from exc
     if not isinstance(raw, dict):
