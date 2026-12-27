@@ -721,7 +721,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     self._send_json(404, {"error": "spec not found"})
                     return
                 try:
-                    raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+                    raw_spec = json.loads(spec_path.read_text(encoding="utf-8-sig"))
                 except (OSError, json.JSONDecodeError) as exc:
                     self._send_json(400, {"error": f"Invalid spec file: {exc}"})
                     return
