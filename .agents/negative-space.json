@@ -1,0 +1,46 @@
+{
+  "budget": {
+    "carbon_model": "gemini-4-carbon",
+    "hydrogen_model": "gemini-4-hydrogen",
+    "carbon_thinking": "high",
+    "hydrogen_thinking": "medium",
+    "max_carbon_calls": 3,
+    "max_hydrogen_calls": 12,
+    "max_hydrogen_retries_before_escalate": 2,
+    "max_total_tokens": 120000,
+    "max_tool_output_chars": 4000
+  },
+  "forbidden_paths": [
+    ".env",
+    ".env.*",
+    "**/.env",
+    "**/.env.*",
+    "**/secrets/**",
+    "*.pem",
+    "*.key",
+    ".git/**"
+  ],
+  "protected_paths": [
+    ".agents/negative-space.json",
+    ".agents/hooks.json"
+  ],
+  "blocked_command_regexes": [
+    "rm\\s+-rf\\s+/",
+    "git\\s+reset\\s+--hard",
+    "git\\s+push\\s+.*--force",
+    "del\\s+/f\\s+/s\\s+/q",
+    "format\\s+[a-zA-Z]:",
+    "\\b(cat|type|Get-Content)\\s+.*\\.env\\b",
+    "/opt/antigravity/tokens"
+  ],
+  "forbidden_code_regexes": {
+    "google_api_key": "AIza[0-9A-Za-z_-]{35}",
+    "openai_or_generic_sk": "\\bsk-[A-Za-z0-9]{20,}\\b",
+    "github_pat": "\\bghp_[A-Za-z0-9]{30,}\\b",
+    "silent_bare_except": "except\\s*:\\s*pass\\b"
+  },
+  "verification": {
+    "test_command": "python -m unittest discover -s tests -v",
+    "enforce_ast_syntax": true
+  }
+}

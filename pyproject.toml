@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "carbon-hydrogen-harness"
+version = "0.1.0"
+description = "Dual-model (Gemini Carbon + Gemini Hydrogen) token-saving coding agent harness with Negative-Space guardrails and HTTP API server."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+sdk = ["google-antigravity>=0.1.0"]
+
+[project.scripts]
+ns-harness = "ns_harness.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ns_harness*"]

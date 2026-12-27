@@ -1,0 +1,23 @@
+{
+  "ns-harness-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/hook_runner.py pre-tool || python3 scripts/hook_runner.py pre-tool",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python scripts/hook_runner.py stop || python3 scripts/hook_runner.py stop",
+        "timeout": 30
+      }
+    ]
+  }
+}
