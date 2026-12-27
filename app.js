@@ -394,12 +394,15 @@ function updateSpecSummary() {
   const item = loadedSpecsCache.find((s) => s.task_id === tid);
   if (!item) {
     els.taskSpecSummary.textContent = "Chọn một spec để xem phạm vi được khóa và số lượng requires / ensures.";
+    if (els.btnRunTask) els.btnRunTask.disabled = true;
     return;
   }
   if (!item.valid) {
     els.taskSpecSummary.textContent = `INVALID: ${item.error}`;
+    if (els.btnRunTask) els.btnRunTask.disabled = true;
     return;
   }
+  if (els.btnRunTask) els.btnRunTask.disabled = false;
   els.taskSpecSummary.textContent = `${item.requires_count} requires · ${item.ensures_count} ensures · allowed: ${(item.allowed_paths || []).join(", ")} · hash: ${(item.hash || "").slice(0, 12)}...`;
 }
 
