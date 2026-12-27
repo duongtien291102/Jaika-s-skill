@@ -473,10 +473,11 @@ async function inspectProject() {
   };
 
   try {
+    const runFuzz = Boolean(document.getElementById("chk-run-fuzz")?.checked);
     const res = await fetch(`${getApiBase()}/api/project-inspect-stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
-      body: JSON.stringify({ folder, run_tests: true, persist_history: true }),
+      body: JSON.stringify({ folder, run_tests: true, run_fuzz: runFuzz, persist_history: true }),
     });
     if (!res.ok || !res.body) {
       let msg = res.statusText;

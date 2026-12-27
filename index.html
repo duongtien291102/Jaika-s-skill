@@ -125,6 +125,9 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <input id="project-folder-input" type="text" placeholder="Để trống = workspace hiện tại, hoặc D:\MyProject" style="min-width:260px;padding:7px 10px;border:1px solid var(--border-hairline);border-radius:6px;background:var(--bg-canvas);color:var(--ink-primary);font-family:var(--font-mono);font-size:12px;">
             <button id="btn-pick-folder" type="button" class="btn btn-secondary">Chọn thư mục...</button>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-secondary);cursor:pointer;padding:0 4px;">
+              <input id="chk-run-fuzz" type="checkbox" checked> Auto-Fuzz (0 token)
+            </label>
             <button id="btn-inspect-project" type="button" class="btn btn-primary">Chạy Inspect + Test</button>
             <button id="btn-cancel-inspect" type="button" class="btn btn-ghost" disabled>Hủy</button>
             <button id="btn-scan-workspace" type="button" class="btn btn-secondary">Chỉ quét AST</button>
@@ -157,6 +160,6 @@
     <p>Jaika-s-skill · Nhánh <code>rattel_fe</code> · Giao tiếp với nhánh <code>rattel_be</code> qua HTTP JSON (mặc định <code>127.0.0.1:8765</code>).</p>
   </footer>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
