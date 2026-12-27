@@ -160,6 +160,11 @@ def scan_workspace(workspace_root: Path) -> dict[str, Any]:
 
 
 def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
+    from .history import list_reports
+    from .project_runner import inspect_project
+
+    max_body_bytes = 256 * 1024
+
     class RattleAPIHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
@@ -168,6 +173,9 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -187,17 +195,23 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
                 self._send_json(200, {
                     "status": "ok",
                     "service": "rattel_be",
-                    "version": "0.1.0",
+                    "version": "0.2.0",
                     "capabilities": sorted(ALLOWED_FORBIDS),
                 })
                 return
             if self.path == "/api/presets":
                 self._send_json(200, {"presets": PRESETS})
                 return
+            if self.path == "/api/history":
+                self._send_json(200, {"history": list_reports(limit=25)})
+                return
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("Content-Length") or "0")
+            if length > max_body_bytes:
+                self._send_json(413, {"error": f"Request body exceeds {max_body_bytes} bytes."})
+                return
             body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else "{}"
             try:
                 data = json.loads(body) if body.strip() else {}
@@ -223,6 +237,18 @@ def make_handler(workspace_root: Path) -> type[BaseHTTPRequestHandler]:
                 start = time.perf_counter()
                 result = scan_workspace(workspace_root)
                 result["elapsed_ms"] = round((time.perf_counter() - start) * 1000, 2)
+                self._send_json(200, result)
+                return
+
+            if self.path == "/api/project-inspect":
+                folder_raw = str(data.get("folder") or "").strip()
+                target = Path(folder_raw).resolve() if folder_raw else workspace_root
+                run_tests = bool(data.get("run_tests", True))
+                persist = bool(data.get("persist_history", True))
+                if not target.is_dir():
+                    self._send_json(400, {"error": f"Directory not found: {target}"})
+                    return
+                result = inspect_project(target, run_tests=run_tests, persist_history=persist)
                 self._send_json(200, result)
                 return
 

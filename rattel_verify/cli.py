@@ -78,6 +78,41 @@ def _cmd_demo(_: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    import json
+    from .project_runner import inspect_project
+
+    report = inspect_project(args.folder, run_tests=not args.no_tests, persist_history=not args.no_history)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Project: {report['project']} | {'PASS' if report['passed'] else 'FAIL'} | "
+            f"{report['source_files']} files | {len(report['excluded_sensitive'])} sensitive excluded | "
+            f"{report['total_violations']} contract violations | {report['elapsed_ms']} ms"
+        )
+        for item in report["items"]:
+            print(f"  [{item['kind'].upper()}] {item['title']} — {item['detail'].splitlines()[0][:140]}")
+    return 0 if report["passed"] else 1
+
+
+def _cmd_history(args: argparse.Namespace) -> int:
+    import json
+    from .history import list_reports
+
+    rows = list_reports(limit=args.limit)
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("No saved reports under ~/.rattel/results yet.")
+        return 0
+    for row in rows:
+        status = "PASS" if row["passed"] else "FAIL"
+        print(f"  {row['id']} | {status} | {row['project']} | files={row['source_files']} | viol={row['total_violations']}")
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     server = create_server(host=args.host, port=args.port, workspace_root=Path(args.workspace).resolve())
     print(f"rattel_be API server listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
@@ -98,6 +133,18 @@ def main(argv: list[str] | None = None) -> int:
     p_check = sub.add_parser("check", help="Kiểm tra hợp đồng @contract bằng phân tích tĩnh AST.")
     p_check.add_argument("paths", nargs="*", help="File hoặc thư mục .py cần kiểm tra.")
     p_check.set_defaults(func=_cmd_check)
+
+    p_inspect = sub.add_parser("inspect", help="Quét dự án đa ngôn ngữ (Node/Go/Rust/Python/.NET), che secret và chạy test.")
+    p_inspect.add_argument("folder", nargs="?", default=".")
+    p_inspect.add_argument("--no-tests", action="store_true")
+    p_inspect.add_argument("--no-history", action="store_true")
+    p_inspect.add_argument("--json", action="store_true")
+    p_inspect.set_defaults(func=_cmd_inspect)
+
+    p_hist = sub.add_parser("history", help="Xem lịch sử các lần chạy đã lưu trong ~/.rattel/results.")
+    p_hist.add_argument("--limit", type=int, default=20)
+    p_hist.add_argument("--json", action="store_true")
+    p_hist.set_defaults(func=_cmd_history)
 
     p_demo = sub.add_parser("demo", help="Chạy minh họa kiểm chứng runtime + AST.")
     p_demo.set_defaults(func=_cmd_demo)
