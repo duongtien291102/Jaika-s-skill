@@ -499,3 +499,57 @@ code {
     width: 100%;
   }
 }
+
+
+/* Source Code / Workspace selector bar */
+.workspace-bar {
+  padding: 14px 18px;
+}
+
+.workspace-bar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-bar-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+}
+
+.workspace-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.workspace-bar-controls {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 300px;
+}
+
+.workspace-bar-controls input[type="text"] {
+  flex: 1;
+  min-width: 240px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-neutral);
+  border-radius: 6px;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.workspace-bar-controls input[type="text"]:focus {
+  outline: none;
+  border-color: var(--hydrogen);
+}

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
   <header class="topbar">
@@ -31,6 +31,20 @@
   </header>
 
   <main class="container main-content">
+    <section class="panel workspace-bar" aria-label="Chọn thư mục source code">
+      <div class="workspace-bar-inner">
+        <div class="workspace-bar-info">
+          <label class="workspace-label" for="workspace-path-input">Thư mục Source Code (Workspace)</label>
+          <span id="workspace-active-label" class="panel-note mono">Workspace: chưa kết nối backend</span>
+        </div>
+        <div class="workspace-bar-controls">
+          <input id="workspace-path-input" type="text" placeholder="Ví dụ: D:\MyProject (để trống = workspace mặc định)" autocomplete="off">
+          <button id="btn-pick-workspace" type="button" class="btn btn-secondary">Chọn thư mục...</button>
+          <button id="btn-set-workspace" type="button" class="btn btn-primary">Áp dụng</button>
+        </div>
+      </div>
+    </section>
+
     <section class="metrics-grid" aria-label="Chỉ số token tổng quan">
       <div class="metric-card">
         <span class="metric-label">Tiết kiệm quota ước tính</span>
@@ -146,6 +160,6 @@
     <p>Jaika-s-skill · Nhánh <code>haness_fe</code> · Kết nối API nhánh <code>haness_be</code> tại <code>127.0.0.1:8766</code>.</p>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

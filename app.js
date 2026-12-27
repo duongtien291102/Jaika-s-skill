@@ -86,6 +86,10 @@ const els = {
   scopeStatus: document.getElementById("scope-status"),
   btnRunVerify: document.getElementById("btn-run-verify"),
   gatesList: document.getElementById("verifier-gates-list"),
+  workspaceInput: document.getElementById("workspace-path-input"),
+  workspaceLabel: document.getElementById("workspace-active-label"),
+  btnPickWorkspace: document.getElementById("btn-pick-workspace"),
+  btnSetWorkspace: document.getElementById("btn-set-workspace"),
 };
 
 function getApiBase() {
@@ -177,6 +181,10 @@ async function checkConnection() {
       els.connStatus.dataset.state = "online";
       els.connStatus.textContent = "Connected: haness_be";
       const st = await (await fetch(`${getApiBase()}/api/state`)).json();
+      if (st.workspace && els.workspaceLabel) {
+        els.workspaceLabel.textContent = `Workspace: ${st.workspace}`;
+        if (!els.workspaceInput.value.trim()) els.workspaceInput.value = st.workspace;
+      }
       if (st.policy && st.policy.budget) {
         maxTotalTokens = st.policy.budget.max_total_tokens || 120000;
       }
@@ -197,7 +205,7 @@ async function runSimulation(scenario) {
     try {
       const res = await fetch(`${getApiBase()}/api/simulate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ scenario }),
       });
       if (res.ok) {
@@ -219,7 +227,7 @@ async function runGuardCheck() {
     try {
       const res = await fetch(`${getApiBase()}/api/guard-check`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ kind, target }),
       });
       if (res.ok) result = await res.json();
@@ -246,7 +254,7 @@ async function updateScope(action) {
     try {
       await fetch(`${getApiBase()}/api/scope`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ action, task: "Dashboard lock", allowed_paths: paths }),
       });
     } catch {
@@ -259,14 +267,75 @@ async function updateScope(action) {
       : `Scope locked: ${JSON.stringify(paths)}`;
 }
 
+async function setWorkspace(pathOverride) {
+  const targetPath = (pathOverride !== undefined ? pathOverride : els.workspaceInput.value).trim();
+  if (!backendOnline) {
+    els.workspaceLabel.textContent = targetPath
+      ? `Offline: đã ghi nhớ ${targetPath} (cần bật haness_be để quét thực tế)`
+      : "Workspace: chưa kết nối backend";
+    return;
+  }
+  try {
+    const res = await fetch(`${getApiBase()}/api/workspace`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ path: targetPath }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      els.workspaceLabel.textContent = `Lỗi: ${data.error || res.statusText}`;
+      return;
+    }
+    els.workspaceInput.value = data.workspace;
+    els.workspaceLabel.textContent = `Workspace: ${data.workspace}`;
+    els.scopeStatus.textContent = data.active_scope
+      ? `Scope locked: ${JSON.stringify(data.active_scope.allowed_paths)}`
+      : "Scope: chưa khóa (tất cả tệp hợp lệ ngoài forbidden_paths).";
+    els.gatesList.innerHTML = `<li class="empty-note">Đã chuyển sang workspace mới. Nhấn "Chạy Verify" để kiểm tra.</li>`;
+  } catch {
+    els.workspaceLabel.textContent = "Lỗi: không kết nối được tới haness_be.";
+  }
+}
+
+async function pickWorkspaceFolder() {
+  if (!backendOnline) {
+    els.workspaceLabel.textContent = "Cần kết nối tới haness_be để mở hộp thoại chọn thư mục Windows.";
+    return;
+  }
+  els.btnPickWorkspace.disabled = true;
+  els.btnPickWorkspace.textContent = "Đang mở...";
+  try {
+    const res = await fetch(`${getApiBase()}/api/pick-folder`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: "{}",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      els.workspaceLabel.textContent = `Lỗi: ${data.error || res.statusText}`;
+      return;
+    }
+    if (data.path) {
+      els.workspaceInput.value = data.path;
+      await setWorkspace(data.path);
+    }
+  } catch {
+    els.workspaceLabel.textContent = "Lỗi: không mở được hộp thoại chọn thư mục.";
+  } finally {
+    els.btnPickWorkspace.disabled = false;
+    els.btnPickWorkspace.textContent = "Chọn thư mục...";
+  }
+}
+
 async function runVerify() {
   let checks;
   if (backendOnline) {
     try {
+      const folder = (els.workspaceInput?.value || "").trim();
       const res = await fetch(`${getApiBase()}/api/verify`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_tests: true }),
+        headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+        body: JSON.stringify({ run_tests: true, folder }),
       });
       if (res.ok) checks = (await res.json()).checks;
     } catch {
@@ -298,6 +367,8 @@ els.btnRunGuard.addEventListener("click", runGuardCheck);
 els.btnLockScope.addEventListener("click", () => updateScope("set"));
 els.btnClearScope.addEventListener("click", () => updateScope("clear"));
 els.btnRunVerify.addEventListener("click", runVerify);
+els.btnPickWorkspace?.addEventListener("click", pickWorkspaceFolder);
+els.btnSetWorkspace?.addEventListener("click", () => setWorkspace());
 
 for (const chip of document.querySelectorAll(".chip-btn")) {
   chip.addEventListener("click", () => {
