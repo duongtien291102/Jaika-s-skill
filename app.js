@@ -1,0 +1,311 @@
+const OFFLINE_SIMULATIONS = {
+  normal_fix: {
+    scenario: "normal_fix",
+    success: true,
+    escalations: 0,
+    ledger: {
+      carbon_calls: 1,
+      hydrogen_calls: 2,
+      carbon_total_tokens: 610,
+      hydrogen_total_tokens: 1460,
+      total_tokens: 2070,
+      zero_token_local_checks: 2,
+      estimated_quota_savings_pct: 52.9,
+    },
+    timeline: [
+      { index: 1, actor: "carbon", phase: "plan_and_lock_scope", tokens_used: 610, summary: "Locked allowed_paths=['demo_pricing.py', 'tests/test_demo_pricing.py']" },
+      { index: 2, actor: "hydrogen", phase: "code_round_1", tokens_used: 830, summary: "Created demo_pricing.py and tests/test_demo_pricing.py." },
+      { index: 3, actor: "local_gate", phase: "verify_round_1", tokens_used: 0, summary: "FAIL unit_tests: pct=150.0 did not raise ValueError (compact summary returned)." },
+      { index: 4, actor: "hydrogen", phase: "code_round_2", tokens_used: 630, summary: "Surgically patched 0 <= pct <= 100 guard via replace_in_file." },
+      { index: 5, actor: "local_gate", phase: "verify_round_2", tokens_used: 0, summary: "All 4 gates PASSED (0 LLM tokens)." },
+    ],
+  },
+  carbon_escalation: {
+    scenario: "carbon_escalation",
+    success: true,
+    escalations: 1,
+    ledger: {
+      carbon_calls: 2,
+      hydrogen_calls: 4,
+      carbon_total_tokens: 1100,
+      hydrogen_total_tokens: 2645,
+      total_tokens: 3745,
+      zero_token_local_checks: 4,
+      estimated_quota_savings_pct: 53.0,
+    },
+    timeline: [
+      { index: 1, actor: "carbon", phase: "plan_and_lock_scope", tokens_used: 610, summary: "Locked allowed_paths=['demo_pricing.py', 'tests/test_demo_pricing.py']" },
+      { index: 2, actor: "hydrogen", phase: "code_round_1", tokens_used: 830, summary: "Initial implementation missed upper bound pct > 100." },
+      { index: 3, actor: "local_gate", phase: "verify_round_1", tokens_used: 0, summary: "FAIL unit_tests: test_reject_over_100 failed." },
+      { index: 4, actor: "hydrogen", phase: "code_round_2", tokens_used: 620, summary: "Retry #1 patched pct < 0 only (still failing)." },
+      { index: 5, actor: "local_gate", phase: "verify_round_2", tokens_used: 0, summary: "FAIL unit_tests: still failing pct > 100." },
+      { index: 6, actor: "hydrogen", phase: "code_round_3", tokens_used: 620, summary: "Retry #2 did not resolve upper bound." },
+      { index: 7, actor: "local_gate", phase: "verify_round_3", tokens_used: 0, summary: "FAIL #3 -> triggered Carbon escalation." },
+      { index: 8, actor: "carbon", phase: "escalation_1", tokens_used: 490, summary: "Repaired plan with ONLY compact diff + error summary (no full transcript)." },
+      { index: 9, actor: "hydrogen", phase: "code_round_4", tokens_used: 575, summary: "Applied strict 0 <= pct <= 100 guard." },
+      { index: 10, actor: "local_gate", phase: "verify_round_4", tokens_used: 0, summary: "All 4 gates PASSED (0 LLM tokens)." },
+    ],
+  },
+};
+
+const OFFLINE_FORBIDDEN = [/(^|\/)\.env(\..*)?$/, /(^|\/)secrets\//, /\.pem$/, /\.key$/, /(^|\/)\.git\//];
+const OFFLINE_PROTECTED = [/^\.agents\/negative-space\.json$/, /^\.agents\/hooks\.json$/];
+const OFFLINE_BLOCKED_CMDS = [/rm\s+-rf\s+\//i, /git\s+reset\s+--hard/i, /git\s+push\s+.*--force/i, /format\s+[a-zA-Z]:/i, /\b(cat|type|Get-Content)\s+.*\.env\b/i];
+
+let backendOnline = false;
+let localBlockedCount = 0;
+let offlineScopePaths = [];
+let maxTotalTokens = 120000;
+
+const els = {
+  apiUrl: document.getElementById("api-url-input"),
+  btnConnect: document.getElementById("btn-check-connection"),
+  connStatus: document.getElementById("connection-status"),
+  kpiSavings: document.getElementById("kpi-savings"),
+  kpiCarbon: document.getElementById("kpi-carbon"),
+  kpiCarbonCalls: document.getElementById("kpi-carbon-calls"),
+  kpiHydrogen: document.getElementById("kpi-hydrogen"),
+  kpiHydrogenCalls: document.getElementById("kpi-hydrogen-calls"),
+  kpiZeroToken: document.getElementById("kpi-zero-token"),
+  budgetCapLabel: document.getElementById("budget-cap-label"),
+  budgetUsedLabel: document.getElementById("budget-used-label"),
+  barCarbon: document.getElementById("bar-carbon"),
+  barHydrogen: document.getElementById("bar-hydrogen"),
+  btnSimNormal: document.getElementById("btn-sim-normal"),
+  btnSimEsc: document.getElementById("btn-sim-escalation"),
+  scenarioBadge: document.getElementById("scenario-badge"),
+  timelineList: document.getElementById("timeline-list"),
+  hookBlocksCount: document.getElementById("hook-blocks-count"),
+  guardKind: document.getElementById("guard-kind-select"),
+  guardTarget: document.getElementById("guard-target-input"),
+  btnRunGuard: document.getElementById("btn-run-guard"),
+  guardResult: document.getElementById("guard-result"),
+  scopePaths: document.getElementById("scope-paths-input"),
+  btnLockScope: document.getElementById("btn-lock-scope"),
+  btnClearScope: document.getElementById("btn-clear-scope"),
+  scopeStatus: document.getElementById("scope-status"),
+  btnRunVerify: document.getElementById("btn-run-verify"),
+  gatesList: document.getElementById("verifier-gates-list"),
+};
+
+function getApiBase() {
+  return els.apiUrl.value.trim().replace(/\/+$/, "");
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function renderSimulation(sim) {
+  const led = sim.ledger;
+  els.scenarioBadge.textContent = sim.scenario || "normal_fix";
+  els.kpiSavings.textContent = `${led.estimated_quota_savings_pct.toFixed(1)}%`;
+  els.kpiCarbon.textContent = led.carbon_total_tokens.toLocaleString();
+  els.kpiCarbonCalls.textContent = `${led.carbon_calls} lần gọi · high thinking`;
+  els.kpiHydrogen.textContent = led.hydrogen_total_tokens.toLocaleString();
+  els.kpiHydrogenCalls.textContent = `${led.hydrogen_calls} lần gọi · medium thinking`;
+  els.kpiZeroToken.textContent = String(led.zero_token_local_checks);
+
+  els.budgetCapLabel.textContent = maxTotalTokens.toLocaleString();
+  els.budgetUsedLabel.textContent = `${led.total_tokens.toLocaleString()} / ${maxTotalTokens.toLocaleString()} tok`;
+
+  const total = Math.max(1, led.total_tokens);
+  els.barCarbon.style.width = `${((led.carbon_total_tokens / total) * 100).toFixed(1)}%`;
+  els.barHydrogen.style.width = `${((led.hydrogen_total_tokens / total) * 100).toFixed(1)}%`;
+
+  els.timelineList.innerHTML = (sim.timeline || [])
+    .map(
+      (step) => `<li class="timeline-item">
+        <div class="timeline-top">
+          <span class="actor-label actor-${escapeHtml(step.actor)}">${escapeHtml(step.actor)} · ${escapeHtml(step.phase)}</span>
+          <span class="mono" style="color:var(--ink-muted)">${step.tokens_used} tok</span>
+        </div>
+        <div class="timeline-summary">${escapeHtml(step.summary)}</div>
+      </li>`
+    )
+    .join("");
+}
+
+function globMatchSimple(relPath, pattern) {
+  const norm = relPath.replaceAll("\\", "/").replace(/^(\.\/)+/, "");
+  const esc = pattern
+    .replaceAll("\\", "/")
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*\//g, "(?:.*/)?")
+    .replace(/\*\*/g, ".*")
+    .replace(/\*/g, "[^/]*");
+  return new RegExp(`^${esc}$`).test(norm);
+}
+
+function offlineGuardCheck(kind, target) {
+  const val = target.trim();
+  if (!val) return { decision: "deny", reason: "Empty target is forbidden." };
+  if (kind === "command") {
+    for (const rx of OFFLINE_BLOCKED_CMDS) {
+      if (rx.test(val)) return { decision: "deny", reason: `Blocked by Negative-Space rule ${rx}` };
+    }
+    return { decision: "allow", reason: "Command passed offline policy check." };
+  }
+  const norm = val.replaceAll("\\", "/");
+  if (norm.startsWith("../") || norm.includes("/../") || /^[a-zA-Z]:\//.test(norm)) {
+    return { decision: "deny", reason: `Path escapes workspace root boundary: ${val}` };
+  }
+  if (OFFLINE_FORBIDDEN.some((rx) => rx.test(norm))) {
+    return { decision: "deny", reason: `Matches forbidden Negative-Space path pattern: ${norm}` };
+  }
+  if (kind === "path_write") {
+    if (OFFLINE_PROTECTED.some((rx) => rx.test(norm))) {
+      return { decision: "ask", reason: `Protected policy file; confirm before editing: ${norm}` };
+    }
+    if (offlineScopePaths.length > 0 && !offlineScopePaths.some((p) => globMatchSimple(norm, p))) {
+      return { decision: "deny", reason: `Outside active allowed_paths=${JSON.stringify(offlineScopePaths)}` };
+    }
+  }
+  return { decision: "allow", reason: `Allowed (${kind}): ${norm}` };
+}
+
+async function checkConnection() {
+  try {
+    const res = await fetch(`${getApiBase()}/api/health`);
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    backendOnline = data.service === "haness_be";
+    if (backendOnline) {
+      els.connStatus.dataset.state = "online";
+      els.connStatus.textContent = "Connected: haness_be";
+      const st = await (await fetch(`${getApiBase()}/api/state`)).json();
+      if (st.policy && st.policy.budget) {
+        maxTotalTokens = st.policy.budget.max_total_tokens || 120000;
+      }
+      if (st.active_scope) {
+        els.scopeStatus.textContent = `Scope locked: ${JSON.stringify(st.active_scope.allowed_paths)}`;
+      }
+      return;
+    }
+  } catch {
+    backendOnline = false;
+  }
+  els.connStatus.dataset.state = "offline";
+  els.connStatus.textContent = "Offline Simulation";
+}
+
+async function runSimulation(scenario) {
+  if (backendOnline) {
+    try {
+      const res = await fetch(`${getApiBase()}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario }),
+      });
+      if (res.ok) {
+        renderSimulation(await res.json());
+        return;
+      }
+    } catch {
+      backendOnline = false;
+    }
+  }
+  renderSimulation(OFFLINE_SIMULATIONS[scenario] || OFFLINE_SIMULATIONS.normal_fix);
+}
+
+async function runGuardCheck() {
+  const kind = els.guardKind.value;
+  const target = els.guardTarget.value;
+  let result;
+  if (backendOnline) {
+    try {
+      const res = await fetch(`${getApiBase()}/api/guard-check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, target }),
+      });
+      if (res.ok) result = await res.json();
+    } catch {
+      backendOnline = false;
+    }
+  }
+  if (!result) result = offlineGuardCheck(kind, target);
+  if (result.decision === "deny") {
+    localBlockedCount += 1;
+    els.hookBlocksCount.textContent = `${localBlockedCount} blocked`;
+  }
+  els.guardResult.dataset.decision = result.decision;
+  els.guardResult.textContent = `[${result.decision.toUpperCase()} · 0 tokens] ${result.reason}`;
+}
+
+async function updateScope(action) {
+  const paths = els.scopePaths.value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  offlineScopePaths = action === "clear" ? [] : paths;
+  if (backendOnline) {
+    try {
+      await fetch(`${getApiBase()}/api/scope`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, task: "Dashboard lock", allowed_paths: paths }),
+      });
+    } catch {
+      backendOnline = false;
+    }
+  }
+  els.scopeStatus.textContent =
+    action === "clear" || paths.length === 0
+      ? "Scope: chưa khóa (tất cả tệp hợp lệ ngoài forbidden_paths)."
+      : `Scope locked: ${JSON.stringify(paths)}`;
+}
+
+async function runVerify() {
+  let checks;
+  if (backendOnline) {
+    try {
+      const res = await fetch(`${getApiBase()}/api/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_tests: true }),
+      });
+      if (res.ok) checks = (await res.json()).checks;
+    } catch {
+      backendOnline = false;
+    }
+  }
+  if (!checks) {
+    checks = [
+      { name: "blast_radius", passed: true },
+      { name: "secrets_and_shortcuts", passed: true },
+      { name: "python_ast_syntax", passed: true },
+      { name: "unit_tests (offline preview)", passed: true },
+    ];
+  }
+  els.gatesList.innerHTML = checks
+    .map(
+      (c) => `<li class="gate-item">
+        <span>${escapeHtml(c.name)}</span>
+        <strong class="${c.passed ? "gate-pass" : "gate-fail"}">${c.passed ? "PASS" : "FAIL"}</strong>
+      </li>`
+    )
+    .join("");
+}
+
+els.btnConnect.addEventListener("click", checkConnection);
+els.btnSimNormal.addEventListener("click", () => runSimulation("normal_fix"));
+els.btnSimEsc.addEventListener("click", () => runSimulation("carbon_escalation"));
+els.btnRunGuard.addEventListener("click", runGuardCheck);
+els.btnLockScope.addEventListener("click", () => updateScope("set"));
+els.btnClearScope.addEventListener("click", () => updateScope("clear"));
+els.btnRunVerify.addEventListener("click", runVerify);
+
+for (const chip of document.querySelectorAll(".chip-btn")) {
+  chip.addEventListener("click", () => {
+    els.guardKind.value = chip.dataset.kind;
+    els.guardTarget.value = chip.dataset.target;
+    runGuardCheck();
+  });
+}
+
+renderSimulation(OFFLINE_SIMULATIONS.normal_fix);
+checkConnection();

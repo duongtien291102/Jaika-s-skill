@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carbon + Hydrogen Harness — Jaika Telemetry Dashboard</title>
+  <meta name="description" content="Bảng điều khiển theo dõi tiết kiệm token giữa Gemini Carbon và Gemini Hydrogen, mô phỏng vòng lặp tự sửa lỗi và tường lửa Negative Space kết nối tới haness_be.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">H</span>
+        <div>
+          <h1>Carbon + Hydrogen Harness</h1>
+          <p class="subtitle">Điều phối 2 model tiết kiệm quota &amp; tường lửa Negative Space 0-token</p>
+        </div>
+      </div>
+
+      <div class="connection-bar">
+        <label class="api-label" for="api-url-input">API Backend</label>
+        <input id="api-url-input" type="url" value="http://127.0.0.1:8766" spellcheck="false" autocomplete="off">
+        <button id="btn-check-connection" type="button" class="btn btn-secondary">Kết nối</button>
+        <span id="connection-status" class="status-tag" data-state="offline">Offline Simulation</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="metrics-grid" aria-label="Chỉ số token tổng quan">
+      <div class="metric-card">
+        <span class="metric-label">Tiết kiệm quota ước tính</span>
+        <strong id="kpi-savings" class="metric-value emerald mono">—</strong>
+        <span class="metric-hint">So với chạy 100% Gemini Carbon (hệ số 4×)</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Gemini Carbon (Planner)</span>
+        <strong id="kpi-carbon" class="metric-value carbon mono">0</strong>
+        <span id="kpi-carbon-calls" class="metric-hint">0 lần gọi · high thinking</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Gemini Hydrogen (Coder)</span>
+        <strong id="kpi-hydrogen" class="metric-value hydrogen mono">0</strong>
+        <span id="kpi-hydrogen-calls" class="metric-hint">0 lần gọi · medium thinking</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Kiểm chứng 0-Token</span>
+        <strong id="kpi-zero-token" class="metric-value emerald mono">0</strong>
+        <span class="metric-hint">AST, secret scan, blast radius &amp; unittest</span>
+      </div>
+    </section>
+
+    <section class="panel ledger-panel" aria-label="Phân bổ token và ngân sách">
+      <div class="panel-header">
+        <div>
+          <h2>Token Ledger &amp; Ngân sách tác vụ</h2>
+          <p class="panel-note">Giới hạn cứng: <span class="mono" id="budget-cap-label">120,000</span> token · tự ngắt khi vượt ngưỡng.</p>
+        </div>
+        <div class="sim-controls">
+          <button id="btn-sim-normal" type="button" class="btn btn-primary">Chạy Standard Loop</button>
+          <button id="btn-sim-escalation" type="button" class="btn btn-secondary">Chạy 2× Fail → Carbon Escalation</button>
+        </div>
+      </div>
+
+      <div class="bar-group">
+        <div class="bar-label-row">
+          <span>Tỷ trọng token thực tế (Carbon vs Hydrogen)</span>
+          <span class="mono" id="budget-used-label">0 / 120,000 tok</span>
+        </div>
+        <div class="stacked-track" role="img" aria-label="Biểu đồ thanh phân bổ token giữa Carbon và Hydrogen">
+          <div id="bar-carbon" class="stacked-seg carbon-bg" style="width: 0%"></div>
+          <div id="bar-hydrogen" class="stacked-seg hydrogen-bg" style="width: 0%"></div>
+        </div>
+        <div class="legend-row">
+          <span><i class="dot carbon-bg"></i> Carbon (Kiến trúc &amp; Escalation)</span>
+          <span><i class="dot hydrogen-bg"></i> Hydrogen (Viết code &amp; sửa lỗi)</span>
+          <span><i class="dot emerald-bg"></i> Local Gate (0 token)</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel" aria-label="Nhật ký vòng lặp thực thi">
+        <div class="panel-header">
+          <h2>Vòng lặp thực thi (Execution Trace)</h2>
+          <span id="scenario-badge" class="mono subtle-tag">normal_fix</span>
+        </div>
+        <ol id="timeline-list" class="timeline-list">
+          <li class="empty-note">Chọn kịch bản mô phỏng ở trên để xem chi tiết từng bước.</li>
+        </ol>
+      </section>
+
+      <div class="right-stack">
+        <section class="panel" aria-label="Tường lửa Negative Space">
+          <div class="panel-header">
+            <h2>Negative Space Firewall (0-Token)</h2>
+            <span class="mono subtle-tag" id="hook-blocks-count">0 blocked</span>
+          </div>
+          <p class="panel-note">Thử kiểm tra đường dẫn hoặc lệnh terminal trước khi AI thực thi.</p>
+
+          <div class="guard-form">
+            <select id="guard-kind-select" aria-label="Loại kiểm tra">
+              <option value="path_write">Ghi tệp (path_write)</option>
+              <option value="path_read">Đọc tệp (path_read)</option>
+              <option value="command">Lệnh terminal (command)</option>
+            </select>
+            <input id="guard-target-input" type="text" value=".env" placeholder="Ví dụ: .env, ../secret.py, git reset --hard" autocomplete="off">
+            <button id="btn-run-guard" type="button" class="btn btn-primary">Kiểm tra</button>
+          </div>
+
+          <div class="quick-tests">
+            <button type="button" class="chip-btn" data-kind="path_write" data-target=".env">.env</button>
+            <button type="button" class="chip-btn" data-kind="path_write" data-target="../outside.py">../outside.py</button>
+            <button type="button" class="chip-btn" data-kind="path_write" data-target=".agents/hooks.json">.agents/hooks.json</button>
+            <button type="button" class="chip-btn" data-kind="command" data-target="git reset --hard HEAD">git reset --hard</button>
+            <button type="button" class="chip-btn" data-kind="path_write" data-target="src/pricing.py">src/pricing.py</button>
+          </div>
+
+          <div id="guard-result" class="guard-result" data-decision="idle">Chưa chạy kiểm tra.</div>
+        </section>
+
+        <section class="panel" aria-label="Quản lý phạm vi và 4 cổng kiểm chứng">
+          <div class="panel-header">
+            <h2>Active Scope &amp; 4-Gate Verifier</h2>
+            <button id="btn-run-verify" type="button" class="btn btn-secondary">Chạy Verify</button>
+          </div>
+          <div class="scope-row">
+            <input id="scope-paths-input" type="text" value="src/**, tests/**" placeholder="allowed_paths (phân cách bằng dấu phẩy)" aria-label="allowed_paths">
+            <button id="btn-lock-scope" type="button" class="btn btn-secondary">Khóa Scope</button>
+            <button id="btn-clear-scope" type="button" class="btn btn-ghost">Xóa</button>
+          </div>
+          <p id="scope-status" class="panel-note mono">Scope: chưa khóa (tất cả tệp hợp lệ ngoài forbidden_paths).</p>
+          <ul id="verifier-gates-list" class="gates-list">
+            <li class="empty-note">Nhấn "Chạy Verify" để kiểm tra blast_radius, secrets, AST syntax và unit_tests.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer container">
+    <p>Jaika-s-skill · Nhánh <code>haness_fe</code> · Kết nối API nhánh <code>haness_be</code> tại <code>127.0.0.1:8766</code>.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
