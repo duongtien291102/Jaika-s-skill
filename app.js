@@ -320,7 +320,7 @@ async function verifySnippet() {
     try {
       const res = await fetch(`${getApiBase()}/api/verify-snippet`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ source, preset_id: presetId }),
       });
       if (res.ok) {
@@ -344,14 +344,19 @@ async function scanWorkspace() {
     els.workspaceFiles.innerHTML = "";
     return;
   }
+  const folder = (document.getElementById("project-folder-input")?.value || "").trim();
   els.workspaceSummary.textContent = "Đang quét workspace...";
   const res = await fetch(`${getApiBase()}/api/scan-workspace`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
+    headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+    body: JSON.stringify({ folder }),
   });
   const data = await res.json();
-  els.workspaceSummary.textContent = `${data.passed ? "PASS" : "FAIL"} · ${data.scanned_contract_files} tệp · ${data.total_contracted_functions} hàm @contract · ${data.total_violations} vi phạm · ${data.elapsed_ms} ms`;
+  if (!res.ok) {
+    els.workspaceSummary.textContent = `ERROR: ${data.error || res.statusText}`;
+    return;
+  }
+  els.workspaceSummary.textContent = `${data.passed ? "PASS" : "FAIL"} · ${data.workspace} · ${data.scanned_contract_files} tệp · ${data.total_contracted_functions} hàm @contract · ${data.total_violations} vi phạm · ${data.elapsed_ms} ms`;
   els.workspaceFiles.innerHTML = (data.files || [])
     .map(
       (f) => `<div class="file-row">
@@ -365,6 +370,42 @@ async function scanWorkspace() {
     .join("");
 }
 
+async function pickProjectFolder() {
+  if (!backendOnline) {
+    els.workspaceSummary.textContent = "Cần kết nối tới rattel_be để mở hộp thoại chọn thư mục Windows.";
+    return;
+  }
+  const btn = document.getElementById("btn-pick-folder");
+  const input = document.getElementById("project-folder-input");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Đang mở...";
+  }
+  try {
+    const res = await fetch(`${getApiBase()}/api/pick-folder`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ initial_dir: (input?.value || "").trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      els.workspaceSummary.textContent = `ERROR: ${data.error || res.statusText}`;
+      return;
+    }
+    if (data.path && input) {
+      input.value = data.path;
+      els.workspaceSummary.textContent = `Đã chọn: ${data.path}. Nhấn "Chạy Inspect + Test" hoặc "Chỉ quét AST".`;
+    }
+  } catch {
+    els.workspaceSummary.textContent = "ERROR: Không mở được hộp thoại chọn thư mục.";
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Chọn thư mục...";
+    }
+  }
+}
+
 async function inspectProject() {
   if (!backendOnline) {
     els.workspaceSummary.textContent = "Cần kết nối tới rattel_be (python -m rattel_verify serve --port 8765) để quét dự án và chạy test.";
@@ -375,7 +416,7 @@ async function inspectProject() {
   els.workspaceSummary.textContent = "Đang kiểm tra dự án đa ngôn ngữ (0 LLM tokens)...";
   const res = await fetch(`${getApiBase()}/api/project-inspect`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
     body: JSON.stringify({ folder, run_tests: true, persist_history: true }),
   });
   const data = await res.json();
@@ -451,6 +492,7 @@ els.btnReset.addEventListener("click", () => {
 els.btnVerify.addEventListener("click", verifySnippet);
 els.btnConnect.addEventListener("click", checkConnection);
 els.btnScan.addEventListener("click", scanWorkspace);
+document.getElementById("btn-pick-folder")?.addEventListener("click", pickProjectFolder);
 document.getElementById("btn-inspect-project")?.addEventListener("click", inspectProject);
 document.getElementById("btn-refresh-history")?.addEventListener("click", loadHistory);
 
