@@ -500,6 +500,22 @@ async function runSpecTask() {
     const ok = Boolean(data.passed);
     els.taskResult.dataset.state = ok ? "pass" : "fail";
     const led = data.ledger || {};
+    if (led && (led.total_tokens !== undefined || led.carbon_calls !== undefined)) {
+      const cTok = Number(led.carbon_total_tokens || 0);
+      const hTok = Number(led.hydrogen_total_tokens || 0);
+      const tot = Number(led.total_tokens || (cTok + hTok));
+      const savings = Number(led.estimated_quota_savings_pct || 0);
+      els.kpiSavings.textContent = `${savings.toFixed(1)}%`;
+      els.kpiCarbon.textContent = cTok.toLocaleString();
+      els.kpiCarbonCalls.textContent = `${led.carbon_calls ?? 0} lần gọi · high thinking`;
+      els.kpiHydrogen.textContent = hTok.toLocaleString();
+      els.kpiHydrogenCalls.textContent = `${led.hydrogen_calls ?? 0} lần gọi · medium thinking`;
+      els.kpiZeroToken.textContent = String(led.zero_token_local_checks ?? 0);
+      els.budgetUsedLabel.textContent = `${tot.toLocaleString()} / ${maxTotalTokens.toLocaleString()} tok`;
+      const denom = Math.max(1, tot);
+      els.barCarbon.style.width = `${((cTok / denom) * 100).toFixed(1)}%`;
+      els.barHydrogen.style.width = `${((hTok / denom) * 100).toFixed(1)}%`;
+    }
     const lines = [
       `${ok ? "PASSED" : "FAILED"} · run_id=${data.run_id} · ${data.duration_s}s · mode=${data.mode}`,
       `spec_hash=${(data.spec_hash || "").slice(0, 16)}... · integrity=${data.integrity?.passed ? "OK" : "VIOLATION"}`,
