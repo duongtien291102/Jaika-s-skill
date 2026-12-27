@@ -19,6 +19,16 @@ from .policy import (
 )
 from .router import DualModelHarness
 from .server import create_server, run_isolated_simulation
+from .spec import SpecValidationError, load_spec
+from .task_runner import (
+    EXIT_ERROR,
+    EXIT_PASSED,
+    EXIT_VERIFY_FAILED,
+    build_spec_template,
+    call_rattel_contract_verify,
+    list_workspace_specs,
+    run_task,
+)
 from .verifier import run_verification
 
 
@@ -91,6 +101,111 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0 if result.success else 1
 
 
+def _cmd_run_task(args: argparse.Namespace) -> int:
+    root = Path(args.workspace).resolve()
+    if args.list_specs:
+        items = list_workspace_specs(root)
+        if args.format == "text":
+            if not items:
+                print(f"No specs found in {root / 'specs'}")
+            for it in items:
+                flag = "VALID" if it.get("valid") else f"INVALID ({it.get('error')})"
+                print(f"  - {it['task_id']} | {flag}")
+        else:
+            print(json.dumps({"specs": items, "workspace_root": str(root)}, ensure_ascii=False))
+        return EXIT_PASSED
+
+    if not args.spec:
+        print(json.dumps({"error": "Missing --spec <task_id> (or use --list-specs)."}), file=sys.stderr)
+        return EXIT_ERROR
+
+    def _on_event(event: str, payload: dict) -> None:
+        if args.format == "jsonl":
+            print(json.dumps({"event": event, "data": payload}, ensure_ascii=False), flush=True)
+        elif args.verbose:
+            print(f"[{event}] {json.dumps(payload, ensure_ascii=False)}", file=sys.stderr, flush=True)
+
+    try:
+        result = run_task(
+            spec_id=args.spec,
+            prompt=args.prompt or f"Execute task {args.spec}",
+            workspace_root=root,
+            rattel_url=args.rattel_url,
+            use_demo=True if args.demo else None,
+            call_rattel=not args.no_rattel,
+            run_tests=not args.no_tests,
+            keep_spec=args.keep_spec,
+            timeout_s=args.timeout,
+            on_event=_on_event if (args.verbose or args.format == "jsonl") else None,
+        )
+    except (SpecValidationError, ValueError, FileNotFoundError, OSError) as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return EXIT_ERROR
+
+    if args.report_out:
+        Path(args.report_out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if args.format == "text":
+        status = "PASS" if result["passed"] else "FAIL"
+        led = result.get("ledger") or {}
+        print(f"{status} | run_id={result['run_id']} | exit_code={result['exit_code']} | {result['duration_s']}s")
+        print(f"  mode={result['mode']} | spec_hash={result['spec_hash'][:16]}...")
+        print(f"  integrity_ok={result['integrity']['passed']} | carbon={led.get('carbon_calls', 0)} hydrogen={led.get('hydrogen_calls', 0)}")
+        if result.get("verify_error"):
+            print(f"  verify_error={result['verify_error']}")
+        if result.get("warning"):
+            print(f"  WARNING: {result['warning']}")
+    elif args.format == "json":
+        print(json.dumps(result, ensure_ascii=False))
+    return int(result["exit_code"])
+
+
+def _cmd_verify_spec(args: argparse.Namespace) -> int:
+    root = Path(args.workspace).resolve()
+    spec_path = root / "specs" / f"{args.spec}.json"
+    try:
+        spec = load_spec(spec_path, root)
+    except SpecValidationError as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return EXIT_ERROR
+
+    report, err = call_rattel_contract_verify(
+        task_id=spec.task_id,
+        spec_hash=spec.spec_hash,
+        workspace_root=spec.workspace_root,
+        rattel_url=args.rattel_url,
+        run_tests=not args.no_tests,
+        persist_history=True,
+    )
+    if err:
+        print(json.dumps({"passed": False, "error": err, "spec_hash": spec.spec_hash}, ensure_ascii=False))
+        return EXIT_ERROR
+    print(json.dumps(report, ensure_ascii=False))
+    return EXIT_PASSED if report and report.get("passed") else EXIT_VERIFY_FAILED
+
+
+def _cmd_init_spec(args: argparse.Namespace) -> int:
+    import re as _re
+
+    if not _re.match(r"^[A-Za-z0-9_-]+$", args.task_id):
+        print(json.dumps({"error": f"Invalid task_id: {args.task_id!r}"}), file=sys.stderr)
+        return EXIT_ERROR
+    root = Path(args.workspace).resolve()
+    if not root.is_dir():
+        print(json.dumps({"error": f"Workspace directory not found: {root}"}), file=sys.stderr)
+        return EXIT_ERROR
+    specs_dir = root / "specs"
+    specs_dir.mkdir(parents=True, exist_ok=True)
+    target = specs_dir / f"{args.task_id}.json"
+    if target.exists() and not args.force:
+        print(json.dumps({"error": f"Spec already exists: {target} (use --force to overwrite)"}), file=sys.stderr)
+        return EXIT_ERROR
+    tmpl = build_spec_template(args.task_id, root)
+    target.write_text(json.dumps(tmpl, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({"created": str(target), "task_id": args.task_id, "hint": f"git add specs/{args.task_id}.json"}, ensure_ascii=False))
+    return EXIT_PASSED
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     server = create_server(host=args.host, port=args.port, workspace_root=Path(args.workspace).resolve())
     print(f"haness_be API server listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
@@ -143,6 +258,35 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--backend", choices=["rest", "sdk"], default="rest")
     p_run.add_argument("--no-tests", action="store_true")
     p_run.set_defaults(func=_cmd_run)
+
+    p_rt = sub.add_parser("run-task", help="Chạy workflow Spec -> AI -> Integrity -> Rattle Verify (direct mode).")
+    p_rt.add_argument("--list-specs", action="store_true")
+    p_rt.add_argument("--spec", default="")
+    p_rt.add_argument("--prompt", default="")
+    p_rt.add_argument("--workspace", default=".")
+    p_rt.add_argument("--rattel-url", default="http://127.0.0.1:8765")
+    p_rt.add_argument("--demo", action="store_true")
+    p_rt.add_argument("--no-rattel", action="store_true")
+    p_rt.add_argument("--no-tests", action="store_true")
+    p_rt.add_argument("--keep-spec", action="store_true")
+    p_rt.add_argument("--timeout", type=int, default=900)
+    p_rt.add_argument("--verbose", action="store_true")
+    p_rt.add_argument("--format", choices=["json", "text", "jsonl"], default="json")
+    p_rt.add_argument("--report-out", default="")
+    p_rt.set_defaults(func=_cmd_run_task)
+
+    p_vs = sub.add_parser("verify-spec", help="Chỉ verify spec qua rattel_be (không chạy AI).")
+    p_vs.add_argument("--spec", required=True)
+    p_vs.add_argument("--workspace", default=".")
+    p_vs.add_argument("--rattel-url", default="http://127.0.0.1:8765")
+    p_vs.add_argument("--no-tests", action="store_true")
+    p_vs.set_defaults(func=_cmd_verify_spec)
+
+    p_is = sub.add_parser("init-spec", help="Tạo file spec JSON mẫu trong <workspace>/specs/.")
+    p_is.add_argument("--workspace", default=".")
+    p_is.add_argument("--task-id", required=True)
+    p_is.add_argument("--force", action="store_true")
+    p_is.set_defaults(func=_cmd_init_spec)
 
     p_srv = sub.add_parser("serve", help="Khởi động HTTP JSON API server cho haness_fe.")
     p_srv.add_argument("--host", default="127.0.0.1")
