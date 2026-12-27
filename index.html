@@ -73,7 +73,11 @@
             <input id="task-demo-checkbox" type="checkbox" checked>
             Chạy Demo Simulation (0 USD, không cần GEMINI_API_KEY)
           </label>
-          <button id="btn-run-task" type="button" class="btn btn-primary">Chạy Task</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btn-gen-tests-ast" type="button" class="btn btn-secondary">Sinh Test (AST · 0 token)</button>
+            <button id="btn-gen-tests-carbon" type="button" class="btn btn-secondary">Sinh Test (Carbon) + Khóa Spec</button>
+            <button id="btn-run-task" type="button" class="btn btn-primary">Chạy Task</button>
+          </div>
         </div>
       </div>
 
@@ -195,6 +199,6 @@
     <p>Jaika-s-skill · Nhánh <code>haness_fe</code> · Kết nối API nhánh <code>haness_be</code> tại <code>127.0.0.1:8766</code>.</p>
   </footer>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

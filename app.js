@@ -535,6 +535,55 @@ async function runSpecTask() {
   }
 }
 
+async function generateSpecTests(mode) {
+  const specId = (els.taskSpecSelect?.value || "").trim();
+  if (!specId) {
+    els.taskResult.dataset.state = "fail";
+    els.taskResult.textContent = "Hãy chọn một Spec trước khi sinh test.";
+    return;
+  }
+  const prompt = (els.taskPromptInput?.value || "").trim();
+  const astBtn = document.getElementById("btn-gen-tests-ast");
+  const carbonBtn = document.getElementById("btn-gen-tests-carbon");
+  if (astBtn) astBtn.disabled = true;
+  if (carbonBtn) carbonBtn.disabled = true;
+  els.taskResult.dataset.state = "running";
+  els.taskResult.textContent = `Đang sinh unit test (${mode === "carbon" ? "Carbon tiết kiệm token" : "AST 0-token"}) & khóa Spec...`;
+
+  try {
+    const res = await fetch(`${getApiBase()}/api/gen-tests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ spec_id: specId, mode, prompt, lock_spec: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      els.taskResult.dataset.state = "fail";
+      els.taskResult.textContent = `HTTP ${res.status}: ${data.error || res.statusText}`;
+      return;
+    }
+    const tokens = data.tokens_used?.carbon_total_tokens ?? 0;
+    const fns = (data.functions_covered || []).length;
+    const lines = [
+      `GENERATED · file=${data.test_file} · mode=${data.mode} · tokens=${tokens}`,
+      `functions_covered=${fns} · spec_locked=${Boolean(data.spec_locked)} · spec_hash=${(data.spec_hash || "").slice(0, 16)}...`,
+    ];
+    if (data.warning) lines.push(`warning: ${data.warning}`);
+    els.taskResult.dataset.state = "pass";
+    els.taskResult.textContent = lines.join("\n");
+    if (typeof loadSpecs === "function") loadSpecs();
+  } catch (err) {
+    els.taskResult.dataset.state = "fail";
+    els.taskResult.textContent = `Lỗi kết nối: ${err?.message || err}`;
+  } finally {
+    if (astBtn) astBtn.disabled = false;
+    if (carbonBtn) carbonBtn.disabled = false;
+  }
+}
+
+document.getElementById("btn-gen-tests-ast")?.addEventListener("click", () => generateSpecTests("ast"));
+document.getElementById("btn-gen-tests-carbon")?.addEventListener("click", () => generateSpecTests("carbon"));
+
 for (const chip of document.querySelectorAll(".chip-btn")) {
   chip.addEventListener("click", () => {
     els.guardKind.value = chip.dataset.kind;
