@@ -434,6 +434,34 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 finally:
                     _RUN_LOCK.release()
 
+            if self.path == "/api/gen-tests":
+                from .spec import SpecValidationError
+                from .test_gen import generate_spec_tests
+
+                spec_id = str(data.get("spec_id") or "").strip()
+                if not spec_id:
+                    self._send_json(400, {"error": "Missing spec_id"})
+                    return
+                mode = str(data.get("mode") or "ast").strip().lower()
+                if mode not in {"ast", "carbon"}:
+                    self._send_json(400, {"error": f"Invalid mode: {mode!r} (expected 'ast' or 'carbon')"})
+                    return
+                prompt = str(data.get("prompt") or "").strip()
+                lock_spec = bool(data.get("lock_spec", True))
+                try:
+                    gen_payload = generate_spec_tests(
+                        spec_id=spec_id,
+                        workspace_root=current_root,
+                        mode=mode,
+                        prompt=prompt,
+                        lock_spec=lock_spec,
+                    )
+                except (SpecValidationError, ValueError, FileNotFoundError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, gen_payload)
+                return
+
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
     return HarnessAPIHandler

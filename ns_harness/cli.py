@@ -206,6 +206,35 @@ def _cmd_init_spec(args: argparse.Namespace) -> int:
     return EXIT_PASSED
 
 
+def _cmd_gen_tests(args: argparse.Namespace) -> int:
+    from .test_gen import generate_spec_tests
+
+    root = Path(args.workspace).resolve()
+    try:
+        res = generate_spec_tests(
+            spec_id=args.spec,
+            workspace_root=root,
+            mode=args.mode,
+            prompt=args.prompt,
+            lock_spec=not args.no_lock,
+        )
+    except (SpecValidationError, ValueError, FileNotFoundError, OSError) as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return EXIT_ERROR
+
+    if args.format == "text":
+        print(
+            f"Generated {res['test_file']} | mode={res['mode']} | "
+            f"functions={len(res['functions_covered'])} | spec_locked={res['spec_locked']} | "
+            f"tokens={res['tokens_used']['carbon_total_tokens']}"
+        )
+        if res.get("warning"):
+            print(f"  WARNING: {res['warning']}")
+    else:
+        print(json.dumps(res, ensure_ascii=False))
+    return EXIT_PASSED
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     server = create_server(host=args.host, port=args.port, workspace_root=Path(args.workspace).resolve())
     print(f"haness_be API server listening on http://{args.host}:{args.port} (Ctrl+C to stop)")
@@ -287,6 +316,15 @@ def main(argv: list[str] | None = None) -> int:
     p_is.add_argument("--task-id", required=True)
     p_is.add_argument("--force", action="store_true")
     p_is.set_defaults(func=_cmd_init_spec)
+
+    p_gt = sub.add_parser("gen-tests", help="Tự sinh unit test (AST 0-token hoặc Carbon tiết kiệm token) và khóa Spec.")
+    p_gt.add_argument("--spec", required=True)
+    p_gt.add_argument("--workspace", default=".")
+    p_gt.add_argument("--mode", choices=["ast", "carbon"], default="ast")
+    p_gt.add_argument("--prompt", default="")
+    p_gt.add_argument("--no-lock", action="store_true")
+    p_gt.add_argument("--format", choices=["json", "text"], default="json")
+    p_gt.set_defaults(func=_cmd_gen_tests)
 
     p_srv = sub.add_parser("serve", help="Khởi động HTTP JSON API server cho haness_fe.")
     p_srv.add_argument("--host", default="127.0.0.1")
