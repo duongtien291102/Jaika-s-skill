@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import tempfile
 import threading
 import time
+import uuid
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -198,9 +201,35 @@ def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str
 
 
 PICK_COOLDOWN_S = 1.0
+HEARTBEAT_INTERVAL_S = 5.0
 _PICK_LOCK = threading.Lock()
 _PICK_LAST = 0.0
+_JOBS_LOCK = threading.Lock()
+_JOBS: dict[str, dict[str, Any]] = {}
 _DEFAULT_ALLOWED_FE_PORTS = (5174, 8765, 8767)
+
+
+def _kill_process_tree(proc: subprocess.Popen[bytes]) -> list[int]:
+    """Terminate a subprocess and all of its children safely."""
+    pid = proc.pid
+    if proc.poll() is not None:
+        return []
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                capture_output=True,
+                timeout=10,
+            )
+        else:
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        return [pid]
+    except Exception:
+        try:
+            proc.kill()
+            return [pid]
+        except Exception:
+            return []
 
 
 class SafeHTTPServer(ThreadingHTTPServer):
@@ -334,7 +363,265 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
             if self.path == "/api/history":
                 self._send_json(200, {"history": list_reports(limit=25)})
                 return
+            if self.path == "/api/project-inspect-stream":
+                folder_raw = str(data.get("folder") or "").strip()
+                try:
+                    target = _validate_folder(folder_raw) if folder_raw else workspace_root
+                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                run_tests = bool(data.get("run_tests", True))
+                persist = bool(data.get("persist_history", True))
+                self._stream_project_inspect(target, run_tests=run_tests, persist=persist)
+                return
+
+            if self.path == "/api/cancel":
+                job_id = str(data.get("job_id") or "").strip()
+                if not job_id:
+                    self._send_json(400, {"error": "Missing job_id"})
+                    return
+                with _JOBS_LOCK:
+                    job = _JOBS.get(job_id)
+                    if not job:
+                        self._send_json(404, {"error": "unknown job_id"})
+                        return
+                    job["cancelled"] = True
+                    proc = job.get("proc")
+                killed_pids = _kill_process_tree(proc) if proc is not None else []
+                self._send_json(200, {"cancelled": True, "job_id": job_id, "killed_pids": killed_pids})
+                return
+
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
+
+        def _stream_project_inspect(self, target: Path, run_tests: bool = True, persist: bool = True) -> None:
+            from .history import save_report
+            from .project_runner import (
+                ANSI_RE,
+                _build_safe_env,
+                _detect_test_plans,
+                inventory_project,
+            )
+            from .security import mask_secrets
+
+            job_id = uuid.uuid4().hex[:12]
+            start_mono = time.monotonic()
+            write_lock = threading.Lock()
+            stop_hb = threading.Event()
+            disconnected = threading.Event()
+            job_entry: dict[str, Any] = {
+                "proc": None,
+                "start_time": start_mono,
+                "folder": str(target),
+                "cancelled": False,
+            }
+            with _JOBS_LOCK:
+                _JOBS[job_id] = job_entry
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Connection", "close")
+            self._apply_cors()
+            self.end_headers()
+            self.close_connection = True
+
+            def _send_event(event: str, payload: dict[str, Any]) -> bool:
+                if disconnected.is_set():
+                    return False
+                raw = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                with write_lock:
+                    try:
+                        self.wfile.write(raw)
+                        self.wfile.flush()
+                        return True
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                        disconnected.set()
+                        return False
+
+            def _heartbeat() -> None:
+                while not stop_hb.wait(HEARTBEAT_INTERVAL_S):
+                    elapsed = round(time.monotonic() - start_mono, 1)
+                    if not _send_event("heartbeat", {"job_id": job_id, "elapsed_s": elapsed, "phase": "running"}):
+                        break
+
+            hb_thread = threading.Thread(target=_heartbeat, daemon=True)
+            hb_thread.start()
+
+            items: list[dict[str, Any]] = []
+            total_contract_fns = 0
+            total_violations = 0
+            rc_final = 0
+
+            try:
+                files, manifests, excluded = inventory_project(target)
+                plans = _detect_test_plans(target, files, manifests) if run_tests else []
+                first_cmd = plans[0]["cmd"] if plans else []
+                if not _send_event(
+                    "started",
+                    {
+                        "job_id": job_id,
+                        "folder": str(target),
+                        "source_files": len(files),
+                        "manifests": manifests,
+                        "excluded_sensitive": excluded,
+                        "cmd": first_cmd,
+                    },
+                ):
+                    return
+
+                for rel in files:
+                    if job_entry["cancelled"] or disconnected.is_set():
+                        break
+                    if not rel.endswith(".py"):
+                        continue
+                    source = (target / rel).read_text(encoding="utf-8", errors="replace")
+                    res = verify_source_contracts_ast(source, filename=rel)
+                    total_contract_fns += len(res["functions"])
+                    for v in res["violations"]:
+                        total_violations += 1
+                        item = {
+                            "kind": "fail",
+                            "scope": "contract",
+                            "file": rel,
+                            "title": f"{rel}:L{v['lineno']} [{v['capability']}]",
+                            "detail": v["message"],
+                        }
+                        items.append(item)
+                        _send_event("log", {"line": f"FAIL {item['title']}: {item['detail']}", "source": "ast"})
+
+                if run_tests and not job_entry["cancelled"] and not disconnected.is_set():
+                    if not plans:
+                        items.append({
+                            "kind": "skip",
+                            "scope": "command",
+                            "file": "",
+                            "title": "Project test suite",
+                            "detail": "No supported test runner manifest detected (Node, Go, Rust, Python, .NET).",
+                        })
+                        _send_event("log", {"line": "SKIP: No supported test runner manifest detected.", "source": "runner"})
+                    else:
+                        for plan in plans:
+                            if job_entry["cancelled"] or disconnected.is_set():
+                                break
+                            if plan.get("blocked_reason"):
+                                items.append({
+                                    "kind": "skip",
+                                    "scope": "command",
+                                    "title": plan["name"],
+                                    "file": "",
+                                    "detail": str(plan["blocked_reason"]),
+                                })
+                                _send_event("log", {"line": f"SKIP {plan['name']}: {plan['blocked_reason']}", "source": "runner"})
+                                continue
+
+                            popen_kwargs: dict[str, Any] = {
+                                "cwd": plan["cwd"],
+                                "env": _build_safe_env(),
+                                "stdout": subprocess.PIPE,
+                                "stderr": subprocess.STDOUT,
+                                "bufsize": 0,
+                            }
+                            if os.name == "nt":
+                                popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                            else:
+                                popen_kwargs["start_new_session"] = True
+
+                            _send_event("log", {"line": f"$ {' '.join(plan['cmd'])}", "source": "runner"})
+                            try:
+                                proc = subprocess.Popen(plan["cmd"], **popen_kwargs)
+                            except OSError as exc:
+                                items.append({
+                                    "kind": "skip",
+                                    "scope": "command",
+                                    "title": plan["name"],
+                                    "file": "",
+                                    "detail": f"Tool not installed or failed to launch: {exc}",
+                                })
+                                _send_event("log", {"line": f"SKIP {plan['name']}: {exc}", "source": "runner"})
+                                continue
+
+                            with _JOBS_LOCK:
+                                job_entry["proc"] = proc
+
+                            log_lines: list[str] = []
+                            assert proc.stdout is not None
+                            try:
+                                for raw_line in iter(proc.stdout.readline, b""):
+                                    if job_entry["cancelled"] or disconnected.is_set():
+                                        break
+                                    text_line = ANSI_RE.sub("", raw_line.decode("utf-8", errors="replace")).rstrip("\r\n")
+                                    safe_line = mask_secrets(text_line)
+                                    log_lines.append(safe_line)
+                                    if not _send_event("log", {"line": safe_line, "source": "stdout"}):
+                                        break
+                            finally:
+                                if job_entry["cancelled"] or disconnected.is_set():
+                                    _kill_process_tree(proc)
+                                proc.wait(timeout=10)
+                                with _JOBS_LOCK:
+                                    job_entry["proc"] = None
+
+                            rc = proc.returncode if proc.returncode is not None else -1
+                            if rc != 0:
+                                rc_final = rc
+                            tail = "\n".join(log_lines)[-6000:].strip()
+                            kind = "skip" if job_entry["cancelled"] else ("pass" if rc == 0 else "fail")
+                            items.append({
+                                "kind": kind,
+                                "scope": "command",
+                                "title": plan["name"],
+                                "file": "",
+                                "detail": ("Cancelled by user.\n" if job_entry["cancelled"] else "") + f"exit={rc}\n{tail}".strip(),
+                            })
+
+                elapsed_ms = round((time.monotonic() - start_mono) * 1000, 2)
+                has_fail = any(i["kind"] == "fail" for i in items)
+                report: dict[str, Any] = {
+                    "project": target.name,
+                    "root": str(target),
+                    "date": datetime.now(timezone.utc).isoformat(),
+                    "passed": (not has_fail) and (not job_entry["cancelled"]),
+                    "cancelled": bool(job_entry["cancelled"]),
+                    "source_files": len(files),
+                    "manifests": manifests,
+                    "excluded_sensitive": excluded,
+                    "total_contracted_functions": total_contract_fns,
+                    "total_violations": total_violations,
+                    "elapsed_ms": elapsed_ms,
+                    "items": items,
+                }
+                report_path = ""
+                if persist and not job_entry["cancelled"]:
+                    try:
+                        saved = save_report(report)
+                        report["history_id"] = saved.stem
+                        report_path = str(saved)
+                    except OSError:
+                        pass
+
+                _send_event(
+                    "done",
+                    {
+                        "job_id": job_id,
+                        "rc": -1 if job_entry["cancelled"] else rc_final,
+                        "cancelled": bool(job_entry["cancelled"]),
+                        "passed": report["passed"],
+                        "duration_s": round(elapsed_ms / 1000.0, 2),
+                        "report_path": report_path,
+                        "report": report,
+                    },
+                )
+            finally:
+                stop_hb.set()
+                with _JOBS_LOCK:
+                    proc_left = job_entry.get("proc")
+                    _JOBS.pop(job_id, None)
+                if proc_left is not None and proc_left.poll() is None:
+                    _kill_process_tree(proc_left)
+                hb_thread.join(timeout=1.0)
 
         def do_POST(self) -> None:  # noqa: N802
             global _PICK_LAST
@@ -422,6 +709,34 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 persist = bool(data.get("persist_history", True))
                 result = inspect_project(target, run_tests=run_tests, persist_history=persist)
                 self._send_json(200, result)
+                return
+
+            if self.path == "/api/project-inspect-stream":
+                folder_raw = str(data.get("folder") or "").strip()
+                try:
+                    target = _validate_folder(folder_raw) if folder_raw else workspace_root
+                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                run_tests = bool(data.get("run_tests", True))
+                persist = bool(data.get("persist_history", True))
+                self._stream_project_inspect(target, run_tests=run_tests, persist=persist)
+                return
+
+            if self.path == "/api/cancel":
+                job_id = str(data.get("job_id") or "").strip()
+                if not job_id:
+                    self._send_json(400, {"error": "Missing job_id"})
+                    return
+                with _JOBS_LOCK:
+                    job = _JOBS.get(job_id)
+                    if not job:
+                        self._send_json(404, {"error": "unknown job_id"})
+                        return
+                    job["cancelled"] = True
+                    proc = job.get("proc")
+                killed_pids = _kill_process_tree(proc) if proc is not None else []
+                self._send_json(200, {"cancelled": True, "job_id": job_id, "killed_pids": killed_pids})
                 return
 
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
