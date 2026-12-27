@@ -232,6 +232,60 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     "latest_simulation": state["latest_simulation"],
                 })
                 return
+            if self.path == "/api/specs":
+                from .spec import SpecValidationError, load_spec
+
+                current_root = state["workspace_root"]
+                specs_dir = current_root / "specs"
+                items: list[dict[str, Any]] = []
+                if specs_dir.is_dir():
+                    files = sorted(
+                        (p for p in specs_dir.glob("*.json") if p.is_file() and not p.is_symlink()),
+                        key=lambda p: p.stat().st_mtime,
+                        reverse=True,
+                    )
+                    for sp in files:
+                        try:
+                            spec = load_spec(sp, current_root)
+                            items.append({
+                                "task_id": spec.task_id,
+                                "created_at": spec.created_at,
+                                "allowed_paths": list(spec.allowed_paths),
+                                "test_files": list(spec.test_files),
+                                "requires_count": len(spec.requires),
+                                "ensures_count": len(spec.ensures),
+                                "hash": spec.spec_hash,
+                                "valid": True,
+                            })
+                        except SpecValidationError as exc:
+                            items.append({
+                                "task_id": sp.stem,
+                                "valid": False,
+                                "error": str(exc),
+                            })
+                self._send_json(200, {"specs": items, "workspace_root": str(current_root)})
+                return
+            if self.path.startswith("/api/specs/"):
+                import re as _re
+                from .spec import SpecValidationError, load_spec
+
+                task_id = self.path[len("/api/specs/"):].strip()
+                if not _re.match(r"^[A-Za-z0-9_-]+$", task_id):
+                    self._send_json(400, {"error": f"Invalid task_id: {task_id!r}"})
+                    return
+                current_root = state["workspace_root"]
+                specs_dir = (current_root / "specs").resolve()
+                spec_path = (specs_dir / f"{task_id}.json").resolve()
+                if not spec_path.is_relative_to(specs_dir) or not spec_path.is_file():
+                    self._send_json(404, {"error": "spec not found"})
+                    return
+                try:
+                    spec = load_spec(spec_path, current_root)
+                except SpecValidationError as exc:
+                    self._send_json(400, {"valid": False, "error": str(exc)})
+                    return
+                self._send_json(200, {"valid": True, "spec": spec.to_dict()})
+                return
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -420,89 +474,94 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         self._send_json(400, {"error": str(exc)})
                         return
 
+                    keep_spec = bool(data.get("keep_spec", False))
                     locked_scope = ActiveScope.from_spec(spec)
                     save_active_scope(current_root, locked_scope)
                     state["active_spec"] = spec.to_dict()
-
-                    snapshot_before = take_snapshot(spec.workspace_root)
-                    ledger: dict[str, Any]
-                    harness_ok = True
-                    harness_summary = ""
-                    if use_demo:
-                        sim_result = run_isolated_simulation(str(data.get("scenario") or "normal_fix"))
-                        ledger = sim_result.get("ledger") or {}
-                        harness_ok = bool(sim_result.get("success", True))
-                        harness_summary = "demo_simulation"
-                    else:
-                        harness_ok = False
-                        ledger = {"carbon_calls": 0, "hydrogen_calls": 0, "zero_token_local_checks": 0}
-                        harness_summary = "live_llm_not_configured"
-
-                    snapshot_after = take_snapshot(spec.workspace_root)
-                    integrity = compare_snapshots(snapshot_before, snapshot_after, locked_scope)
-
-                    verify_report: dict[str, Any] | None = None
-                    verify_error: str | None = None
-                    if integrity.passed and data.get("call_rattel", True):
-                        token = ensure_session_token()
-                        req = urllib.request.Request(
-                            f"{rattel_url}/api/contract-verify",
-                            data=json.dumps(
-                                {
-                                    "task_id": spec.task_id,
-                                    "spec_hash": spec.spec_hash,
-                                    "workspace_root": str(spec.workspace_root),
-                                    "run_tests": run_tests,
-                                    "persist_history": True,
-                                }
-                            ).encode("utf-8"),
-                            headers={
-                                "Content-Type": "application/json",
-                                "Authorization": f"Bearer {token}",
-                            },
-                            method="POST",
-                        )
-                        try:
-                            with urllib.request.urlopen(req, timeout=min(timeout_s, 600)) as resp:
-                                verify_report = json.loads(resp.read().decode("utf-8"))
-                        except urllib.error.HTTPError as exc:
-                            err_body = exc.read().decode("utf-8", errors="replace")
-                            verify_error = f"HTTP {exc.code}: {err_body}"
-                        except Exception as exc:
-                            verify_error = str(exc)
-
-                    duration_s = round(time.monotonic() - t0, 2)
-                    verify_ok = bool(verify_report.get("passed")) if verify_report is not None else (not data.get("call_rattel", True))
-                    passed = bool(harness_ok and integrity.passed and verify_ok and not verify_error)
-
-                    result_payload: dict[str, Any] = {
-                        "run_id": run_id,
-                        "task_id": spec.task_id,
-                        "date": datetime.now(timezone.utc).isoformat(),
-                        "passed": passed,
-                        "spec_hash": spec.spec_hash,
-                        "mode": harness_summary,
-                        "integrity": integrity.to_dict(),
-                        "verify_report": verify_report,
-                        "verify_error": verify_error,
-                        "ledger": ledger,
-                        "duration_s": duration_s,
-                    }
-
-                    hist_dir = Path.home() / ".harness" / "results"
                     try:
-                        hist_dir.mkdir(parents=True, exist_ok=True)
-                        report_file = hist_dir / f"{run_id}.json"
-                        report_file.write_text(
-                            json.dumps(result_payload, ensure_ascii=False, indent=2),
-                            encoding="utf-8",
-                        )
-                        result_payload["report_path"] = str(report_file)
-                    except OSError:
-                        pass
+                        snapshot_before = take_snapshot(spec.workspace_root)
+                        ledger: dict[str, Any]
+                        harness_ok = True
+                        harness_summary = ""
+                        if use_demo:
+                            sim_result = run_isolated_simulation(str(data.get("scenario") or "normal_fix"))
+                            ledger = sim_result.get("ledger") or {}
+                            harness_ok = bool(sim_result.get("success", True))
+                            harness_summary = "demo_simulation"
+                        else:
+                            harness_ok = False
+                            ledger = {"carbon_calls": 0, "hydrogen_calls": 0, "zero_token_local_checks": 0}
+                            harness_summary = "live_llm_not_configured"
 
-                    self._send_json(200, result_payload)
-                    return
+                        snapshot_after = take_snapshot(spec.workspace_root)
+                        integrity = compare_snapshots(snapshot_before, snapshot_after, locked_scope)
+
+                        verify_report: dict[str, Any] | None = None
+                        verify_error: str | None = None
+                        if integrity.passed and data.get("call_rattel", True):
+                            token = ensure_session_token()
+                            req = urllib.request.Request(
+                                f"{rattel_url}/api/contract-verify",
+                                data=json.dumps(
+                                    {
+                                        "task_id": spec.task_id,
+                                        "spec_hash": spec.spec_hash,
+                                        "workspace_root": str(spec.workspace_root),
+                                        "run_tests": run_tests,
+                                        "persist_history": True,
+                                    }
+                                ).encode("utf-8"),
+                                headers={
+                                    "Content-Type": "application/json",
+                                    "Authorization": f"Bearer {token}",
+                                },
+                                method="POST",
+                            )
+                            try:
+                                with urllib.request.urlopen(req, timeout=min(timeout_s, 600)) as resp:
+                                    verify_report = json.loads(resp.read().decode("utf-8"))
+                            except urllib.error.HTTPError as exc:
+                                err_body = exc.read().decode("utf-8", errors="replace")
+                                verify_error = f"HTTP {exc.code}: {err_body}"
+                            except (urllib.error.URLError, ConnectionRefusedError, TimeoutError, OSError) as exc:
+                                verify_error = f"rattel_be unreachable: {exc}"
+
+                        duration_s = round(time.monotonic() - t0, 2)
+                        verify_ok = bool(verify_report.get("passed")) if verify_report is not None else (not data.get("call_rattel", True))
+                        passed = bool(harness_ok and integrity.passed and verify_ok and not verify_error)
+
+                        result_payload: dict[str, Any] = {
+                            "run_id": run_id,
+                            "task_id": spec.task_id,
+                            "date": datetime.now(timezone.utc).isoformat(),
+                            "passed": passed,
+                            "spec_hash": spec.spec_hash,
+                            "mode": harness_summary,
+                            "integrity": integrity.to_dict(),
+                            "verify_report": verify_report,
+                            "verify_error": verify_error,
+                            "ledger": ledger,
+                            "duration_s": duration_s,
+                        }
+
+                        hist_dir = Path.home() / ".harness" / "results"
+                        try:
+                            hist_dir.mkdir(parents=True, exist_ok=True)
+                            report_file = hist_dir / f"{run_id}.json"
+                            report_file.write_text(
+                                json.dumps(result_payload, ensure_ascii=False, indent=2),
+                                encoding="utf-8",
+                            )
+                            result_payload["report_path"] = str(report_file)
+                        except OSError:
+                            pass
+
+                        self._send_json(200, result_payload)
+                        return
+                    finally:
+                        if not keep_spec:
+                            clear_active_scope(current_root)
+                            state["active_spec"] = None
                 finally:
                     _RUN_LOCK.release()
 

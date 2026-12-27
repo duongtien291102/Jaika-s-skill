@@ -71,6 +71,25 @@ class TestRunTaskAndToken(unittest.TestCase):
                 self.assertTrue(body["integrity"]["passed"])
                 self.assertEqual(len(body["spec_hash"]), 64)
 
+                # 1b. GET /api/specs & /api/specs/t-run return spec preview
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", "/api/specs")
+                resp = conn.getresponse()
+                specs_list = json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(len(specs_list["specs"]), 1)
+                self.assertEqual(specs_list["specs"][0]["task_id"], "t-run")
+                self.assertTrue(specs_list["specs"][0]["valid"])
+
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", "/api/specs/t-run")
+                resp = conn.getresponse()
+                spec_detail = json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                self.assertEqual(resp.status, 200)
+                self.assertTrue(spec_detail["valid"])
+
                 # 2. Concurrent run-task while _RUN_LOCK held -> 409 Conflict
                 srv._RUN_LOCK.acquire()
                 try:
