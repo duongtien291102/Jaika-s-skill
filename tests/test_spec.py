@@ -110,9 +110,33 @@ class TestTaskSpec(unittest.TestCase):
             "f'{amount}'",
             "(x := 1)",
             "b'raw'",
+            "5j",
+            "x[1:2]",
+            "x[*y]",
+            "{1, 2}",
         ):
             with self.assertRaises(SpecValidationError, msg=bad_expr):
-                validate_expr_ast(bad_expr, allowed_names={"amount", "items", "x"})
+                validate_expr_ast(bad_expr, allowed_names={"amount", "items", "x", "y"})
+
+        # Verify task_id path traversal rejected
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            evil = ws / "specs" / "evil.json"
+            evil.parent.mkdir(parents=True, exist_ok=True)
+            evil.write_text(
+                json.dumps(
+                    {
+                        "task_id": "../evil",
+                        "workspace_root": str(ws),
+                        "allowed_paths": ["src/**"],
+                        "test_files": ["tests/**"],
+                        "forbidden_files": [".env"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(SpecValidationError):
+                load_spec(evil, ws)
 
         with self.assertRaises(SpecValidationError):
             validate_expr_ast("typo_var > 0", allowed_names={"amount", "balance"})

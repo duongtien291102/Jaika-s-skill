@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -143,9 +144,13 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
 
 
 def match_glob(rel_posix: str, pattern: str) -> bool:
-    """Cross-platform glob matcher that normalizes slashes and supports '**/' at root."""
+    """Cross-platform glob matcher that normalizes slashes, case on Windows, and '**/' at root."""
     candidate = _strip_dot_slash(rel_posix)
-    return bool(_glob_to_regex(pattern).match(candidate))
+    pat = _strip_dot_slash(pattern)
+    if os.name == "nt":
+        candidate = candidate.lower()
+        pat = pat.lower()
+    return bool(_glob_to_regex(pat).match(candidate))
 
 
 def load_policy(workspace_root: Path) -> NegativeSpacePolicy:

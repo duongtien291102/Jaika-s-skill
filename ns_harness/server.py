@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -76,7 +81,26 @@ def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str
 PICK_COOLDOWN_S = 1.0
 _PICK_LOCK = threading.Lock()
 _PICK_LAST = 0.0
+_RUN_LOCK = threading.Lock()
 _DEFAULT_ALLOWED_FE_PORTS = (5173, 8766)
+
+
+def ensure_session_token(token_path: Path | None = None) -> str:
+    """Create or reuse the inter-process bearer token atomically at ~/.rattel/session.token."""
+    path = token_path or (Path.home() / ".rattel" / "session.token")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        existing = path.read_text(encoding="utf-8").strip()
+        if len(existing) >= 32:
+            return existing
+    token = secrets.token_urlsafe(32)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(token, encoding="utf-8")
+    # Note: POSIX chmod 0o600; on Windows user home ACL protects the file.
+    if os.name != "nt":
+        os.chmod(tmp, 0o600)
+    tmp.replace(path)
+    return token
 
 
 class SafeHTTPServer(ThreadingHTTPServer):
@@ -372,6 +396,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
 
 def create_server(host: str = "127.0.0.1", port: int = 8766, workspace_root: Path | None = None) -> ThreadingHTTPServer:
     root = (workspace_root or Path.cwd()).resolve()
+    ensure_session_token()
     ports = set(_DEFAULT_ALLOWED_FE_PORTS)
     if port:
         ports.add(port)

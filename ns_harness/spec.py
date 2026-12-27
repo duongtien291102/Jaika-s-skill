@@ -13,11 +13,14 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .policy import match_glob
+
+_TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 _ALLOWED_AST_NODES = (
     ast.Expression,
@@ -203,8 +206,8 @@ def load_spec(spec_path: Path, workspace_root: Path) -> TaskSpec:
         raise SpecValidationError("Spec root must be a JSON object.")
 
     task_id = str(raw.get("task_id") or "").strip()
-    if not task_id:
-        raise SpecValidationError("spec.task_id is required.")
+    if not task_id or not _TASK_ID_RE.match(task_id):
+        raise SpecValidationError(f"spec.task_id must match ^[A-Za-z0-9_-]+$: {task_id!r}")
     if path.stem != task_id:
         raise SpecValidationError(f"spec.task_id '{task_id}' must match filename stem '{path.stem}'.")
 
