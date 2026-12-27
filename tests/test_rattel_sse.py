@@ -157,6 +157,7 @@ class TestRattleSSEAndCancel(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
 
                 job_id = None
+                cancelled_sent = False
                 collected = ""
                 while True:
                     line = resp.readline().decode("utf-8", errors="replace")
@@ -166,7 +167,9 @@ class TestRattleSSEAndCancel(unittest.TestCase):
                     if job_id is None and '"job_id"' in line and line.startswith("data:"):
                         payload = json.loads(line[5:].strip())
                         job_id = payload.get("job_id")
-                        # Cancel immediately after started event
+                    if job_id and not cancelled_sent and "STARTED_SLOW_TEST" in line:
+                        cancelled_sent = True
+                        # Cancel once subprocess is actually running
                         c_conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
                         c_conn.request(
                             "POST",

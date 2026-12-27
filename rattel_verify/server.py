@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -203,6 +206,7 @@ def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str
 PICK_COOLDOWN_S = 1.0
 HEARTBEAT_INTERVAL_S = 5.0
 DEFAULT_INSPECT_TIMEOUT_S = 600.0
+_TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _PICK_LOCK = threading.Lock()
 _PICK_LAST = 0.0
 _JOBS_LOCK = threading.Lock()
@@ -236,6 +240,21 @@ def _kill_process_tree(proc: subprocess.Popen[bytes]) -> list[int]:
 class SafeHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+
+def _load_session_token() -> str | None:
+    """Read the inter-process bearer token from ~/.rattel/session.token (no cache)."""
+    token_path = Path.home() / ".rattel" / "session.token"
+    if not token_path.is_file():
+        return None
+    token = token_path.read_text(encoding="utf-8").strip()
+    return token or None
+
+
+def _compute_spec_canonical_hash(raw_spec: dict[str, Any]) -> str:
+    clean = {k: v for k, v in raw_spec.items() if k not in ("spec_hash", "warnings")}
+    canonical = json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _validate_folder(path_str: str) -> Path:
@@ -666,6 +685,78 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 self._send_json(413, {"error": f"Request body exceeds {max_body_bytes} bytes."})
                 return
             body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else "{}"
+
+            # /api/contract-verify is server-to-server Bearer-auth only (no X-Requested-With needed).
+            if self.path == "/api/contract-verify":
+                expected = _load_session_token()
+                if not expected:
+                    self._send_json(503, {"error": "session token not initialized"})
+                    return
+                auth = self.headers.get("Authorization", "")
+                if not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:].strip(), expected):
+                    self._send_json(401, {"error": "unauthorized"})
+                    return
+                try:
+                    data = json.loads(body) if body.strip() else {}
+                except json.JSONDecodeError as exc:
+                    self._send_json(400, {"error": f"Invalid JSON: {exc.msg}"})
+                    return
+                task_id = str(data.get("task_id") or "").strip()
+                sent_hash = str(data.get("spec_hash") or "").strip()
+                ws_raw = str(data.get("workspace_root") or "").strip()
+                if not task_id or not _TASK_ID_RE.match(task_id):
+                    self._send_json(400, {"error": f"Invalid task_id: {task_id!r}"})
+                    return
+                if not ws_raw:
+                    self._send_json(400, {"error": "Missing workspace_root"})
+                    return
+                try:
+                    target = _validate_folder(ws_raw)
+                except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                specs_dir = (target / "specs").resolve()
+                spec_path = (specs_dir / f"{task_id}.json").resolve()
+                if not spec_path.is_relative_to(specs_dir) or not spec_path.is_file():
+                    self._send_json(404, {"error": "spec not found"})
+                    return
+                try:
+                    raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    self._send_json(400, {"error": f"Invalid spec file: {exc}"})
+                    return
+                current_hash = _compute_spec_canonical_hash(raw_spec)
+                if not hmac.compare_digest(current_hash, sent_hash):
+                    self._send_json(
+                        409,
+                        {"error": "spec_hash mismatch", "sent": sent_hash, "current": current_hash},
+                    )
+                    return
+                run_tests = bool(data.get("run_tests", True))
+                persist = bool(data.get("persist_history", True))
+                inspect_rep = inspect_project(target, run_tests=run_tests, persist_history=persist)
+                report_path = ""
+                if inspect_rep.get("history_id"):
+                    report_path = str(Path.home() / ".rattel" / "results" / f"{inspect_rep['history_id']}.json")
+                self._send_json(
+                    200,
+                    {
+                        "passed": bool(inspect_rep.get("passed")),
+                        "spec_hash_matched": True,
+                        "task_id": task_id,
+                        "spec_hash": current_hash,
+                        "contract_results": [
+                            i for i in (inspect_rep.get("items") or []) if i.get("scope") == "contract"
+                        ],
+                        "integrity": {
+                            "excluded_sensitive": inspect_rep.get("excluded_sensitive") or [],
+                        },
+                        "report_path": report_path,
+                        "inspect_report": inspect_rep,
+                    },
+                )
+                return
+
             if not self._check_post_guard():
                 return
             try:
