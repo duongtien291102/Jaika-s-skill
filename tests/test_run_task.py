@@ -1,0 +1,157 @@
+import http.client
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import ns_harness.server as srv  # noqa: E402
+
+
+class TestRunTaskAndToken(unittest.TestCase):
+    def test_ensure_session_token_atomic_and_reuses(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tok_path = Path(tmp) / "session.token"
+            t1 = srv.ensure_session_token(tok_path)
+            self.assertGreaterEqual(len(t1), 32)
+            t2 = srv.ensure_session_token(tok_path)
+            self.assertEqual(t1, t2)
+
+    def test_run_task_demo_flow_and_concurrent_409(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / "src").mkdir()
+            (ws / "src" / "wallet.py").write_text("def deposit(a, b):\n    return a + b\n", encoding="utf-8")
+            (ws / "specs").mkdir()
+            (ws / "specs" / "t-run.json").write_text(
+                json.dumps(
+                    {
+                        "task_id": "t-run",
+                        "workspace_root": str(ws),
+                        "allowed_paths": ["src/**"],
+                        "test_files": ["tests/**"],
+                        "forbidden_files": [".env"],
+                        "requires": [{"target": "deposit", "expr": "a >= 0 and b > 0"}],
+                        "ensures": [{"target": "deposit", "expr": "result >= 0"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            server = srv.create_server(host="127.0.0.1", port=0, workspace_root=ws)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                # 1. Demo run without external rattel_be call succeeds and persists report
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+                conn.request(
+                    "POST",
+                    "/api/run-task",
+                    body=json.dumps(
+                        {
+                            "spec_id": "t-run",
+                            "prompt": "demo run",
+                            "use_demo": True,
+                            "call_rattel": False,
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                )
+                resp = conn.getresponse()
+                body = json.loads(resp.read().decode("utf-8"))
+                conn.close()
+                self.assertEqual(resp.status, 200)
+                self.assertTrue(body["passed"])
+                self.assertTrue(body["integrity"]["passed"])
+                self.assertEqual(len(body["spec_hash"]), 64)
+
+                # 2. Concurrent run-task while _RUN_LOCK held -> 409 Conflict
+                srv._RUN_LOCK.acquire()
+                try:
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    conn.request(
+                        "POST",
+                        "/api/run-task",
+                        body=json.dumps({"spec_id": "t-run", "prompt": "blocked"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    )
+                    resp = conn.getresponse()
+                    resp.read()
+                    conn.close()
+                    self.assertEqual(resp.status, 409)
+                finally:
+                    srv._RUN_LOCK.release()
+
+                # Clean up generated report file in ~/.harness/results
+                rp = body.get("report_path")
+                if rp and Path(rp).exists():
+                    Path(rp).unlink()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_run_task_calls_rattel_with_bearer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / "src").mkdir()
+            (ws / "src" / "wallet.py").write_text("def deposit(a, b):\n    return a + b\n", encoding="utf-8")
+            (ws / "specs").mkdir()
+            (ws / "specs" / "t-rattel.json").write_text(
+                json.dumps(
+                    {
+                        "task_id": "t-rattel",
+                        "workspace_root": str(ws),
+                        "allowed_paths": ["src/**"],
+                        "test_files": ["tests/**"],
+                        "forbidden_files": [".env"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            fake_resp = mock.MagicMock()
+            fake_resp.read.return_value = json.dumps({"passed": True, "spec_hash_matched": True}).encode("utf-8")
+            fake_resp.__enter__.return_value = fake_resp
+
+            server = srv.create_server(host="127.0.0.1", port=0, workspace_root=ws)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with mock.patch("urllib.request.urlopen", return_value=fake_resp) as m_open:
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+                    conn.request(
+                        "POST",
+                        "/api/run-task",
+                        body=json.dumps(
+                            {
+                                "spec_id": "t-rattel",
+                                "prompt": "verify via rattel",
+                                "use_demo": True,
+                                "call_rattel": True,
+                            }
+                        ).encode("utf-8"),
+                        headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    )
+                    resp = conn.getresponse()
+                    body = json.loads(resp.read().decode("utf-8"))
+                    conn.close()
+                    self.assertEqual(resp.status, 200)
+                    self.assertTrue(body["passed"])
+                    req_obj = m_open.call_args[0][0]
+                    self.assertTrue(req_obj.get_header("Authorization", "").startswith("Bearer "))
+                    rp = body.get("report_path")
+                    if rp and Path(rp).exists():
+                        Path(rp).unlink()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
