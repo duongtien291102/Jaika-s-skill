@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -31,6 +32,70 @@ TEST_FILE_RE = re.compile(
     re.IGNORECASE,
 )
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_SHELL_META_RE = re.compile(r"&&|\|\||[;|`<>]|\$\(")
+_SAFE_ENV_KEYS = frozenset({
+    "PATH", "HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR",
+    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "APPDATA", "LOCALAPPDATA",
+    "PROGRAMFILES", "PROGRAMFILES(X86)", "NUMBER_OF_PROCESSORS",
+    "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ",
+})
+
+
+class UnsafeTestCommandError(ValueError):
+    """Raised when package.json scripts.test cannot be safely executed directly."""
+
+
+def _build_safe_env() -> dict[str, str]:
+    """Return a minimal allowlisted environment without secrets/API keys."""
+    safe_env = {k: os.environ[k] for k in _SAFE_ENV_KEYS if k in os.environ}
+    safe_env["CI"] = "true"
+    safe_env.setdefault("NODE_ENV", "test")
+    safe_env["FORCE_COLOR"] = "0"
+    return safe_env
+
+
+def _resolve_node_test_cmd(root: Path, test_cmd: str) -> list[str]:
+    """Resolve package.json scripts.test to a direct binary call (skips npm pretest/posttest)."""
+    cleaned = test_cmd.strip()
+    if _SHELL_META_RE.search(cleaned):
+        raise UnsafeTestCommandError(
+            f"Blocked scripts.test containing shell metacharacters: {cleaned!r}"
+        )
+    try:
+        tokens = shlex.split(cleaned, posix=(os.name != "nt"))
+    except ValueError as exc:
+        raise UnsafeTestCommandError(f"Could not parse scripts.test: {exc}") from exc
+    if not tokens:
+        raise UnsafeTestCommandError("Empty scripts.test")
+    # Strip outer quotes preserved when posix=False on Windows.
+    # Note: forward-slash globs like "test/**/*.test.ts" are handled natively by Node 21+.
+    tokens = [t.strip('"').strip("'") for t in tokens if t.strip('"').strip("'")]
+
+    # Unwrap npx / pnpx / npm exec / pnpm exec / yarn dlx.
+    if tokens[0] in ("npx", "pnpx"):
+        tokens = tokens[1:]
+    elif tokens[0] in ("npm", "pnpm", "yarn") and len(tokens) >= 2 and tokens[1] in ("exec", "dlx"):
+        tokens = tokens[2:]
+    if not tokens:
+        raise UnsafeTestCommandError("Empty command after unwrapping package executor")
+
+    if tokens[0] == "node" and "--test" in tokens[1:]:
+        if len(tokens) <= 2:
+            raise UnsafeTestCommandError("node --test requires explicit path(s)")
+        return tokens
+
+    runner = Path(tokens[0]).name.lower()
+    if runner in ("vitest", "jest", "mocha"):
+        bin_dir = root / "node_modules" / ".bin"
+        candidates = [bin_dir / f"{runner}.cmd", bin_dir / runner] if os.name == "nt" else [bin_dir / runner]
+        for bin_path in candidates:
+            if bin_path.is_file():
+                return [str(bin_path), *tokens[1:]]
+
+    raise UnsafeTestCommandError(
+        "Unrecognized or unsafe Node test runner in package.json "
+        f"(refused to run via npm to avoid pretest/posttest hooks): {cleaned!r}"
+    )
 
 
 def inventory_project(root: Path) -> tuple[list[str], list[str], list[str]]:
@@ -73,14 +138,10 @@ def _detect_test_plans(root: Path, files: list[str], manifests: list[str]) -> li
             pkg = json.loads((root / "package.json").read_text(encoding="utf-8-sig"))
             script = (pkg.get("scripts") or {}).get("test", "")
             if isinstance(script, str) and script.strip() and "no test specified" not in script.lower():
-                if (root / "pnpm-lock.yaml").exists():
-                    mgr = "pnpm"
-                elif (root / "yarn.lock").exists():
-                    mgr = "yarn"
-                else:
-                    mgr = "npm"
-                cmd = ["cmd.exe", "/d", "/c", f"{mgr} test"] if os.name == "nt" else [mgr, "test"]
-                plans.append({"name": f"{mgr} test", "cwd": str(root), "cmd": cmd})
+                cmd = _resolve_node_test_cmd(root, script)
+                plans.append({"name": f"node test ({cmd[0]})", "cwd": str(root), "cmd": cmd})
+        except UnsafeTestCommandError as exc:
+            plans.append({"name": "node test (blocked)", "cwd": str(root), "cmd": [], "blocked_reason": str(exc)})
         except (OSError, json.JSONDecodeError):
             pass
 
@@ -118,11 +179,15 @@ def _detect_test_plans(root: Path, files: list[str], manifests: list[str]) -> li
 
 
 def _run_plan(plan: dict[str, Any], timeout_s: int = 120) -> dict[str, Any]:
-    env = dict(os.environ)
-    env["CI"] = "true"
-    env["FORCE_COLOR"] = "0"
-    for secret_var in ("DEEPSEEK_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
-        env.pop(secret_var, None)
+    if plan.get("blocked_reason"):
+        return {
+            "kind": "skip",
+            "scope": "command",
+            "title": plan["name"],
+            "file": "",
+            "detail": str(plan["blocked_reason"]),
+        }
+    env = _build_safe_env()
     try:
         proc = subprocess.run(
             plan["cmd"],

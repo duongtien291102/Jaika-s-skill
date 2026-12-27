@@ -141,7 +141,7 @@ class TestRattleContracts(unittest.TestCase):
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/verify-snippet",
                 data=json.dumps({"preset_id": "safe_wallet", "source": presets[0]["source"]}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
@@ -152,7 +152,7 @@ class TestRattleContracts(unittest.TestCase):
             scan_req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/scan-workspace",
                 data=b"{}",
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
                 method="POST",
             )
             with urllib.request.urlopen(scan_req, timeout=5) as resp:

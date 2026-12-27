@@ -3,7 +3,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python scripts/rattel_hook.py || python3 scripts/rattel_hook.py",
+        "command": "python scripts/rattel_hook.py || python3 scripts/rattel_hook.py || py scripts/rattel_hook.py",
         "timeout": 20
       }
     ]

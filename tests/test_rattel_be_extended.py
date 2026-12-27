@@ -1,10 +1,13 @@
 import json
+import os
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -16,7 +19,12 @@ from rattel_verify.history import (  # noqa: E402
     normalize_finding_id,
     save_report,
 )
-from rattel_verify.project_runner import inspect_project  # noqa: E402
+from rattel_verify.project_runner import (  # noqa: E402
+    UnsafeTestCommandError,
+    _build_safe_env,
+    _resolve_node_test_cmd,
+    inspect_project,
+)
 from rattel_verify.security import is_sensitive_path, mask_secrets  # noqa: E402
 from rattel_verify.server import create_server  # noqa: E402
 
@@ -109,13 +117,134 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
                 req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/project-inspect",
                     data=json.dumps({"folder": str(root), "run_tests": False, "persist_history": False}).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
                     method="POST",
                 )
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     res = json.loads(resp.read().decode("utf-8"))
                     self.assertTrue(res["passed"])
                     self.assertEqual(res["source_files"], 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_node_runner_resolution_and_env_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cmd = _resolve_node_test_cmd(root, 'node --test "test/**/*.test.ts"')
+            self.assertEqual(cmd, ["node", "--test", "test/**/*.test.ts"])
+
+            cmd_npx = _resolve_node_test_cmd(root, 'npx node --test "test/**/*.test.ts"')
+            self.assertEqual(cmd_npx, ["node", "--test", "test/**/*.test.ts"])
+
+            with self.assertRaises(UnsafeTestCommandError):
+                _resolve_node_test_cmd(root, "node --test")
+
+            with self.assertRaises(UnsafeTestCommandError):
+                _resolve_node_test_cmd(root, "node --test a.js && curl evil.example")
+
+            with self.assertRaises(UnsafeTestCommandError):
+                _resolve_node_test_cmd(root, "custom-script --flag")
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "PATH": os.environ.get("PATH", ""),
+                "GEMINI_API_KEY": "secret-g",
+                "GITHUB_TOKEN": "secret-gh",
+                "AWS_SECRET_ACCESS_KEY": "secret-aws",
+                "NPM_TOKEN": "secret-npm",
+            },
+            clear=False,
+        ):
+            safe = _build_safe_env()
+            self.assertEqual(safe.get("NODE_ENV"), "test")
+            self.assertEqual(safe.get("CI"), "true")
+            self.assertNotIn("GEMINI_API_KEY", safe)
+            self.assertNotIn("GITHUB_TOKEN", safe)
+            self.assertNotIn("AWS_SECRET_ACCESS_KEY", safe)
+            self.assertNotIn("NPM_TOKEN", safe)
+
+    def test_security_guards_csrf_origin_body_folder_and_cooldown(self) -> None:
+        import rattel_verify.server as srv
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = create_server(host="127.0.0.1", port=0, workspace_root=Path(tmp))
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                # 1. Missing X-Requested-With -> 403
+                no_xrw = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scan-workspace",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(no_xrw, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+
+                # 2. Disallowed Origin -> 403
+                bad_origin = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/scan-workspace",
+                    data=b"{}",
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Requested-With": "fetch",
+                        "Origin": "https://evil.example",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(bad_origin, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+
+                # 3. Forbidden system folder -> 400
+                bad_dir = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/project-inspect",
+                    data=json.dumps({"folder": "C:/Windows", "run_tests": False}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(bad_dir, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+
+                # 4. Cooldown on /api/pick-folder -> 429 on immediate repeat
+                with mock.patch.object(srv, "pick_folder_dialog", return_value=("", None)):
+                    srv._PICK_LAST = 0.0
+                    pick_req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/pick-folder",
+                        data=b"{}",
+                        headers={"Content-Type": "application/json", "X-Requested-With": "fetch"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(pick_req, timeout=5) as resp:
+                        self.assertEqual(resp.status, 200)
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        urllib.request.urlopen(pick_req, timeout=5)
+                    self.assertEqual(ctx.exception.code, 429)
+
+                # 5. OPTIONS preflight for allowed FE origin -> 204 + reflected CORS headers
+                import http.client
+
+                opt_conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                opt_conn.request(
+                    "OPTIONS",
+                    "/api/project-inspect",
+                    headers={
+                        "Origin": "http://127.0.0.1:5174",
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": "content-type, x-requested-with",
+                    },
+                )
+                opt_resp = opt_conn.getresponse()
+                opt_resp.read()
+                opt_conn.close()
+                self.assertEqual(opt_resp.status, 204)
+                self.assertEqual(opt_resp.getheader("Access-Control-Allow-Origin"), "http://127.0.0.1:5174")
+                self.assertEqual(opt_resp.getheader("Access-Control-Max-Age"), "600")
             finally:
                 server.shutdown()
                 server.server_close()
