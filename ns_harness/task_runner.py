@@ -19,10 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from .backends import DemoSimulationBackend
+from .backends import DemoSimulationBackend, GeminiRESTBackend
 from .integrity import compare_snapshots, take_snapshot
-from .policy import ActiveScope, clear_active_scope, save_active_scope
-from .router import DualModelHarness
+from .policy import ActiveScope, clear_active_scope, load_policy, save_active_scope
+from .router import BudgetExceededError, DualModelHarness, LLMBackend
 from .spec import SpecValidationError, load_spec
 
 EventCallback = Callable[[str, dict[str, Any]], None]
@@ -150,13 +150,14 @@ def run_task(
     run_tests: bool = True,
     keep_spec: bool = False,
     timeout_s: int = 900,
+    backend: LLMBackend | None = None,
     on_event: EventCallback | None = None,
     on_spec_loaded: Callable[[dict[str, Any]], None] | None = None,
     on_spec_unloaded: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Run Spec -> Carbon/Hydrogen -> Integrity -> Rattle Verify and persist report."""
     root = workspace_root.resolve()
-    effective_demo = (not bool(os.environ.get("GEMINI_API_KEY"))) if use_demo is None else bool(use_demo)
+    effective_demo = (not bool(os.environ.get("GEMINI_API_KEY")) and backend is None) if use_demo is None else bool(use_demo)
     effective_timeout = min(3600, max(10, int(timeout_s)))
 
     run_id = uuid.uuid4().hex[:12]
@@ -183,9 +184,34 @@ def run_task(
             harness_summary = "demo_simulation"
             _emit(on_event, "hydrogen_edit", {"mode": "demo_simulation", "calls": ledger.get("hydrogen_calls", 0)})
         else:
-            harness_ok = False
-            ledger = {"carbon_calls": 0, "hydrogen_calls": 0, "zero_token_local_checks": 0}
-            harness_summary = "live_llm_not_configured"
+            policy = load_policy(spec.workspace_root)
+            policy.budget.max_carbon_calls = max(1, spec.budget.carbon_calls)
+            policy.budget.max_hydrogen_calls = max(1, spec.budget.hydrogen_calls)
+            try:
+                active_backend = backend or GeminiRESTBackend()
+                harness = DualModelHarness(spec.workspace_root, active_backend, policy=policy)
+                spec_prompt = (
+                    f"{prompt}\n\n"
+                    f"Locked spec constraints (STRICT):\n"
+                    f"- allowed_paths: {list(spec.allowed_paths)}\n"
+                    f"- test_files (READ-ONLY): {list(spec.test_files)}\n"
+                    f"- forbidden_files (FORBIDDEN): {list(spec.forbidden_files)}"
+                )
+                h_result = harness.run_task(
+                    spec_prompt,
+                    run_tests=run_tests,
+                    max_rounds=max(1, spec.budget.hydrogen_calls),
+                )
+                ledger = h_result.ledger.to_dict()
+                harness_ok = bool(h_result.success)
+                harness_summary = "live_llm"
+                _emit(on_event, "carbon_planned", {"mode": "live_llm", "calls": ledger.get("carbon_calls", 0)})
+                _emit(on_event, "hydrogen_edit", {"mode": "live_llm", "calls": ledger.get("hydrogen_calls", 0)})
+            except (ValueError, BudgetExceededError, urllib.error.URLError, OSError) as exc:
+                harness_ok = False
+                ledger = {"carbon_calls": 0, "hydrogen_calls": 0, "zero_token_local_checks": 0}
+                harness_summary = f"live_llm_error: {exc}"
+                _emit(on_event, "live_llm_error", {"error": str(exc)})
 
         snapshot_after = take_snapshot(spec.workspace_root)
         integrity = compare_snapshots(snapshot_before, snapshot_after, locked_scope)

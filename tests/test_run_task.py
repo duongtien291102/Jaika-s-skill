@@ -171,6 +171,80 @@ class TestRunTaskAndToken(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_run_task_live_llm_respects_spec_locked_scope(self) -> None:
+        from ns_harness.router import LLMResponse, ToolCallRequest
+        from ns_harness.task_runner import run_task
+
+        class _LiveMockBackend:
+            def generate(self, *, role: str, **kwargs):  # type: ignore[no-untyped-def]
+                del kwargs
+                if role == "carbon":
+                    return LLMResponse(
+                        text=json.dumps({
+                            "task_summary": "Update wallet.py safely",
+                            "allowed_paths": ["src/**", "tests/**"],  # Attempts to widen into tests/**!
+                            "blocked": False,
+                        }),
+                        input_tokens=300,
+                        output_tokens=120,
+                    )
+                return LLMResponse(
+                    text="Attempted editing test file and src/wallet.py",
+                    tool_calls=[
+                        ToolCallRequest("write_file", {"path": "tests/test_wallet.py", "content": "# tampered"}),
+                        ToolCallRequest("replace_in_file", {"path": "src/wallet.py", "old_text": "return a + b", "new_text": "return max(0, a + b)"}),
+                    ],
+                    input_tokens=400,
+                    output_tokens=150,
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / "src").mkdir()
+            (ws / "tests").mkdir()
+            (ws / "specs").mkdir()
+            (ws / "src" / "wallet.py").write_text("def deposit(a, b):\n    return a + b\n", encoding="utf-8")
+            (ws / "tests" / "test_wallet.py").write_text(
+                "import unittest\nfrom src.wallet import deposit\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_ok(self):\n"
+                "        self.assertEqual(deposit(2, 3), 5)\n",
+                encoding="utf-8",
+            )
+            (ws / "specs" / "live-1.json").write_text(
+                json.dumps({
+                    "task_id": "live-1",
+                    "workspace_root": str(ws),
+                    "allowed_paths": ["src/**"],
+                    "test_files": ["tests/**"],
+                    "forbidden_files": [".env"],
+                }),
+                encoding="utf-8",
+            )
+
+            res = run_task(
+                spec_id="live-1",
+                prompt="Clamp deposit to non-negative",
+                workspace_root=ws,
+                use_demo=False,
+                call_rattel=False,
+                run_tests=True,
+                backend=_LiveMockBackend(),
+            )
+            try:
+                self.assertEqual(res["mode"], "live_llm")
+                self.assertTrue(res["passed"], msg=str(res))
+                self.assertTrue(res["integrity"]["passed"])
+                self.assertEqual(res["integrity"]["test_files_changed"], [])
+                self.assertIn("max(0, a + b)", (ws / "src" / "wallet.py").read_text(encoding="utf-8"))
+                self.assertNotIn("tampered", (ws / "tests" / "test_wallet.py").read_text(encoding="utf-8"))
+                self.assertEqual(res["ledger"]["carbon_calls"], 1)
+                self.assertEqual(res["ledger"]["hydrogen_calls"], 1)
+            finally:
+                rp = res.get("report_path")
+                if rp and Path(rp).exists():
+                    Path(rp).unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

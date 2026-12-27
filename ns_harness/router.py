@@ -300,10 +300,11 @@ class DualModelHarness:
                     message=f"Halted by Carbon stop_conditions: {plan.stop_conditions}",
                 )
 
-            save_active_scope(
-                self.workspace_root,
-                ActiveScope(task=task, allowed_paths=plan.allowed_paths, invariants=plan.invariants),
-            )
+            if not (prior_scope is not None and prior_scope.spec_locked):
+                save_active_scope(
+                    self.workspace_root,
+                    ActiveScope(task=task, allowed_paths=plan.allowed_paths, invariants=plan.invariants),
+                )
 
             # Phase 2 & 3: Hydrogen executes + 0-token verification loop with Carbon escalation.
             hydrogen_messages: list[dict[str, Any]] = [
@@ -388,10 +389,11 @@ class DualModelHarness:
                 )
                 ledger.record("carbon", esc_resp, self.policy.budget)
                 plan = _parse_task_plan(esc_resp.text)
-                save_active_scope(
-                    self.workspace_root,
-                    ActiveScope(task=task, allowed_paths=plan.allowed_paths, invariants=plan.invariants),
-                )
+                if not (prior_scope is not None and prior_scope.spec_locked):
+                    save_active_scope(
+                        self.workspace_root,
+                        ActiveScope(task=task, allowed_paths=plan.allowed_paths, invariants=plan.invariants),
+                    )
                 add_step(
                     "carbon",
                     f"escalation_{escalations}",
