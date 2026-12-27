@@ -119,13 +119,27 @@
       <div class="surface workspace-panel">
         <div class="panel-header">
           <div>
-            <h2>Quét toàn bộ tệp Python trong Workspace Backend</h2>
-            <p class="panel-note">Gọi <code>POST /api/scan-workspace</code> trên <code>rattel_be</code> để phát hiện vi phạm <code>@contract</code> trên toàn bộ mã nguồn dự án.</p>
+            <h2>Quét dự án đa ngôn ngữ &amp; Lịch sử kiểm chứng</h2>
+            <p class="panel-note">Gọi <code>POST /api/project-inspect</code> trên <code>rattel_be</code> để tự phát hiện test (Node, Go, Rust, Python, .NET), tự loại trừ tệp nhạy cảm và kiểm tra hợp đồng <code>@contract</code>.</p>
           </div>
-          <button id="btn-scan-workspace" type="button" class="btn btn-primary">Quét Workspace</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="project-folder-input" type="text" placeholder="Để trống = workspace hiện tại, hoặc D:\MyProject" style="min-width:260px;padding:7px 10px;border:1px solid var(--border-hairline);border-radius:6px;background:var(--bg-canvas);color:var(--ink-primary);font-family:var(--font-mono);font-size:12px;">
+            <button id="btn-inspect-project" type="button" class="btn btn-primary">Chạy Inspect + Test</button>
+            <button id="btn-scan-workspace" type="button" class="btn btn-secondary">Chỉ quét AST</button>
+          </div>
         </div>
         <div id="workspace-summary" class="workspace-summary">Chưa thực hiện quét workspace.</div>
         <div id="workspace-files-container" class="workspace-files"></div>
+
+        <div class="sub-section">
+          <div class="panel-header">
+            <h3>Lịch sử kiểm chứng (<code>~/.rattel/results/</code>)</h3>
+            <button id="btn-refresh-history" type="button" class="btn btn-ghost">Tải lại</button>
+          </div>
+          <ul id="history-list" class="diagnostics-list">
+            <li class="empty-item">Kết nối tới <code>rattel_be</code> để xem các lần kiểm chứng gần nhất.</li>
+          </ul>
+        </div>
       </div>
     </section>
   </main>

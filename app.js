@@ -365,6 +365,68 @@ async function scanWorkspace() {
     .join("");
 }
 
+async function inspectProject() {
+  if (!backendOnline) {
+    els.workspaceSummary.textContent = "Cần kết nối tới rattel_be (python -m rattel_verify serve --port 8765) để quét dự án và chạy test.";
+    els.workspaceFiles.innerHTML = "";
+    return;
+  }
+  const folder = (document.getElementById("project-folder-input")?.value || "").trim();
+  els.workspaceSummary.textContent = "Đang kiểm tra dự án đa ngôn ngữ (0 LLM tokens)...";
+  const res = await fetch(`${getApiBase()}/api/project-inspect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ folder, run_tests: true, persist_history: true }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    els.workspaceSummary.textContent = `ERROR: ${data.error || res.statusText}`;
+    return;
+  }
+  const exclCount = (data.excluded_sensitive || []).length;
+  els.workspaceSummary.textContent = `${data.passed ? "PASS" : "FAIL"} · ${data.project} · ${data.source_files} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${data.total_violations} vi phạm @contract · ${data.elapsed_ms} ms`;
+  els.workspaceFiles.innerHTML = (data.items || [])
+    .map(
+      (item) => `<div class="file-row">
+        <div class="file-row-header">
+          <span>${escapeHtml(item.title)}</span>
+          <span class="cell-badge ${item.kind === "pass" ? "proven" : item.kind === "fail" ? "violation" : "unconstrained"}">${escapeHtml(item.kind.toUpperCase())}</span>
+        </div>
+        <div class="panel-note" style="margin:6px 0 0 0;white-space:pre-wrap;font-family:var(--font-mono);font-size:11.5px;">${escapeHtml((item.detail || "").slice(0, 600))}</div>
+      </div>`
+    )
+    .join("");
+  loadHistory();
+}
+
+async function loadHistory() {
+  const listEl = document.getElementById("history-list");
+  if (!listEl) return;
+  if (!backendOnline) {
+    listEl.innerHTML = `<li class="empty-item">Kết nối tới <code>rattel_be</code> để xem các lần kiểm chứng gần nhất.</li>`;
+    return;
+  }
+  try {
+    const res = await fetch(`${getApiBase()}/api/history`);
+    if (!res.ok) return;
+    const rows = (await res.json()).history || [];
+    if (rows.length === 0) {
+      listEl.innerHTML = `<li class="empty-item">Chưa có báo cáo nào được lưu trong <code>~/.rattel/results/</code>.</li>`;
+      return;
+    }
+    listEl.innerHTML = rows
+      .map(
+        (r) => `<li class="diag-item ${r.passed ? "pass" : "fail"}">
+          <strong class="mono">${r.passed ? "PASS" : "FAIL"} · ${escapeHtml(r.project)} · #${escapeHtml(r.id)}</strong>
+          <span>${r.source_files} tệp · ${r.total_violations} vi phạm · ${r.elapsed_ms} ms</span>
+        </li>`
+      )
+      .join("");
+  } catch {
+    listEl.innerHTML = `<li class="empty-item">Không thể tải lịch sử từ backend.</li>`;
+  }
+}
+
 function switchTab(active) {
   const isSnippet = active === "snippet";
   els.tabSnippet.classList.toggle("active", isSnippet);
@@ -373,6 +435,7 @@ function switchTab(active) {
   els.tabWorkspace.classList.toggle("active", !isSnippet);
   els.tabWorkspace.setAttribute("aria-selected", String(!isSnippet));
   els.panelWorkspace.hidden = isSnippet;
+  if (!isSnippet) loadHistory();
 }
 
 els.tabSnippet.addEventListener("click", () => switchTab("snippet"));
@@ -388,6 +451,8 @@ els.btnReset.addEventListener("click", () => {
 els.btnVerify.addEventListener("click", verifySnippet);
 els.btnConnect.addEventListener("click", checkConnection);
 els.btnScan.addEventListener("click", scanWorkspace);
+document.getElementById("btn-inspect-project")?.addEventListener("click", inspectProject);
+document.getElementById("btn-refresh-history")?.addEventListener("click", loadHistory);
 
 populatePresets();
 verifySnippet();
