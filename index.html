@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rattle Contract Prover — Jaika Dashboard</title>
+  <meta name="description" content="Bảng điều khiển kiểm chứng hợp đồng kiểu Rattle và ma trận chứng minh không gian âm (AST Capability Proof Matrix) kết nối tới API rattel_be.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <div>
+          <h1>Rattle Contract Prover</h1>
+          <p class="subtitle">Kiểm chứng hợp đồng &amp; chứng minh không gian âm ở mức 0 LLM token</p>
+        </div>
+      </div>
+
+      <div class="connection-bar">
+        <label class="api-label" for="api-url-input">API Backend</label>
+        <input id="api-url-input" type="url" value="http://127.0.0.1:8765" spellcheck="false" autocomplete="off">
+        <button id="btn-check-connection" type="button" class="btn btn-secondary">Kết nối</button>
+        <span id="connection-status" class="status-text" data-state="offline">Offline Analyzer</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <nav class="tab-bar" role="tablist" aria-label="Chế độ kiểm chứng">
+      <button id="tab-snippet" type="button" class="tab-btn active" role="tab" aria-selected="true">Phân tích đoạn mã</button>
+      <button id="tab-workspace" type="button" class="tab-btn" role="tab" aria-selected="false">Quét Workspace</button>
+    </nav>
+
+    <section id="panel-snippet" class="tab-panel active" role="tabpanel" aria-labelledby="tab-snippet">
+      <div class="metrics-strip">
+        <div class="metric-cell">
+          <span class="metric-label">Trạng thái chứng minh</span>
+          <strong id="metric-verdict" class="metric-value neutral">Chưa chạy</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Hàm có @contract</span>
+          <strong id="metric-functions" class="metric-value mono">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Vi phạm AST</span>
+          <strong id="metric-violations" class="metric-value mono">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Thời gian kiểm chứng</span>
+          <strong id="metric-elapsed" class="metric-value mono">—</strong>
+        </div>
+      </div>
+
+      <div class="split-layout">
+        <section class="surface editor-panel" aria-label="Trình soạn thảo mã Python">
+          <div class="panel-header">
+            <h2>Mã nguồn Python &amp; Hợp đồng</h2>
+            <div class="preset-group">
+              <label for="preset-select" class="sr-only">Chọn mẫu kiểm chứng</label>
+              <select id="preset-select"></select>
+            </div>
+          </div>
+          <p id="preset-description" class="panel-note"></p>
+          <textarea id="contract-source-input" class="code-editor" spellcheck="false" aria-label="Nội dung mã nguồn Python cần kiểm chứng"></textarea>
+          <div class="editor-actions">
+            <button id="btn-verify-snippet" type="button" class="btn btn-primary">Verify Contracts (0 LLM Tokens)</button>
+            <button id="btn-reset-preset" type="button" class="btn btn-ghost">Khôi phục mẫu</button>
+          </div>
+        </section>
+
+        <section class="surface results-panel" aria-label="Kết quả kiểm chứng">
+          <div class="panel-header">
+            <h2>Ma trận chứng minh khả năng (Negative-Space Proof Matrix)</h2>
+            <span id="mode-indicator" class="mode-tag">Trình duyệt AST</span>
+          </div>
+          <div class="table-wrap">
+            <table class="proof-table" id="proof-matrix-table">
+              <thead>
+                <tr>
+                  <th>Hàm</th>
+                  <th>requires / ensures</th>
+                  <th>network</th>
+                  <th>subprocess</th>
+                  <th>filesystem_write</th>
+                  <th>eval</th>
+                </tr>
+              </thead>
+              <tbody id="proof-matrix-body">
+                <tr>
+                  <td colspan="6" class="empty-row">Nhấn "Verify Contracts" để xuất bảng chứng minh.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sub-section">
+            <h3>Chẩn đoán AST theo dòng</h3>
+            <ul id="diagnostics-list" class="diagnostics-list">
+              <li class="empty-item">Chưa có dữ liệu kiểm tra.</li>
+            </ul>
+          </div>
+
+          <div class="sub-section">
+            <h3>Kiểm thử hợp đồng Runtime (Preset)</h3>
+            <ul id="runtime-checks-list" class="runtime-list">
+              <li class="empty-item">Chạy với backend rattel_be để thực thi test preset an toàn.</li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="panel-workspace" class="tab-panel" role="tabpanel" aria-labelledby="tab-workspace" hidden>
+      <div class="surface workspace-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Quét toàn bộ tệp Python trong Workspace Backend</h2>
+            <p class="panel-note">Gọi <code>POST /api/scan-workspace</code> trên <code>rattel_be</code> để phát hiện vi phạm <code>@contract</code> trên toàn bộ mã nguồn dự án.</p>
+          </div>
+          <button id="btn-scan-workspace" type="button" class="btn btn-primary">Quét Workspace</button>
+        </div>
+        <div id="workspace-summary" class="workspace-summary">Chưa thực hiện quét workspace.</div>
+        <div id="workspace-files-container" class="workspace-files"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>Jaika-s-skill · Nhánh <code>rattel_fe</code> · Giao tiếp với nhánh <code>rattel_be</code> qua HTTP JSON (mặc định <code>127.0.0.1:8765</code>).</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
