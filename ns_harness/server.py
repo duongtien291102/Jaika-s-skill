@@ -17,7 +17,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from .backends import DemoSimulationBackend
 from .policy import (
     ActiveScope,
     check_command,
@@ -27,21 +26,8 @@ from .policy import (
     load_policy,
     save_active_scope,
 )
-from .router import DualModelHarness
+from .task_runner import ensure_session_token, list_workspace_specs, run_isolated_simulation, run_task
 from .verifier import run_verification
-
-
-def run_isolated_simulation(scenario: str = "normal_fix") -> dict[str, Any]:
-    """Run an offline Carbon+Hydrogen simulation in a temporary directory."""
-    mode = "carbon_escalation" if scenario == "carbon_escalation" else "normal_fix"
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_root = Path(tmp)
-        (tmp_root / "tests").mkdir(parents=True, exist_ok=True)
-        harness = DualModelHarness(tmp_root, DemoSimulationBackend(mode=mode))
-        result = harness.run_task("Implement safe_discount with strict [0, 100] bounds.", run_tests=True, max_rounds=6)
-        payload = result.to_dict()
-        payload["scenario"] = mode
-        return payload
 
 
 def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str | None]:
@@ -233,36 +219,8 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 })
                 return
             if self.path == "/api/specs":
-                from .spec import SpecValidationError, load_spec
-
                 current_root = state["workspace_root"]
-                specs_dir = current_root / "specs"
-                items: list[dict[str, Any]] = []
-                if specs_dir.is_dir():
-                    files = sorted(
-                        (p for p in specs_dir.glob("*.json") if p.is_file() and not p.is_symlink()),
-                        key=lambda p: p.stat().st_mtime,
-                        reverse=True,
-                    )
-                    for sp in files:
-                        try:
-                            spec = load_spec(sp, current_root)
-                            items.append({
-                                "task_id": spec.task_id,
-                                "created_at": spec.created_at,
-                                "allowed_paths": list(spec.allowed_paths),
-                                "test_files": list(spec.test_files),
-                                "requires_count": len(spec.requires),
-                                "ensures_count": len(spec.ensures),
-                                "hash": spec.spec_hash,
-                                "valid": True,
-                            })
-                        except SpecValidationError as exc:
-                            items.append({
-                                "task_id": sp.stem,
-                                "valid": False,
-                                "error": str(exc),
-                            })
+                items = list_workspace_specs(current_root)
                 self._send_json(200, {"specs": items, "workspace_root": str(current_root)})
                 return
             if self.path.startswith("/api/specs/"):
@@ -461,135 +419,36 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     self._send_json(409, {"error": "another task running"})
                     return
                 try:
-                    from .integrity import compare_snapshots, take_snapshot
-                    from .spec import SpecValidationError, load_spec
+                    from .spec import SpecValidationError
 
                     spec_id = str(data.get("spec_id") or "").strip()
                     prompt = str(data.get("prompt") or "").strip()
-                    rattel_url = str(data.get("rattel_url") or "http://127.0.0.1:8765").strip().rstrip("/")
-                    run_tests = bool(data.get("run_tests", True))
-                    use_demo = bool(data.get("use_demo", not bool(os.environ.get("GEMINI_API_KEY"))))
-                    timeout_s = min(3600, max(10, int(data.get("timeout_s") or 900)))
                     if not spec_id:
                         self._send_json(400, {"error": "Missing spec_id"})
                         return
                     if not prompt:
                         self._send_json(400, {"error": "Missing prompt"})
                         return
-
-                    run_id = uuid.uuid4().hex[:12]
-                    t0 = time.monotonic()
-                    spec_path = current_root / "specs" / f"{spec_id}.json"
                     try:
-                        spec = load_spec(spec_path, current_root)
+                        result_payload = run_task(
+                            spec_id=spec_id,
+                            prompt=prompt,
+                            workspace_root=current_root,
+                            rattel_url=str(data.get("rattel_url") or "http://127.0.0.1:8765").strip(),
+                            use_demo=data.get("use_demo"),
+                            scenario=str(data.get("scenario") or "normal_fix"),
+                            call_rattel=bool(data.get("call_rattel", True)),
+                            run_tests=bool(data.get("run_tests", True)),
+                            keep_spec=bool(data.get("keep_spec", False)),
+                            timeout_s=int(data.get("timeout_s") or 900),
+                            on_spec_loaded=lambda s: state.__setitem__("active_spec", s),
+                            on_spec_unloaded=lambda: state.__setitem__("active_spec", None),
+                        )
                     except SpecValidationError as exc:
                         self._send_json(400, {"error": str(exc)})
                         return
-
-                    keep_spec = bool(data.get("keep_spec", False))
-                    locked_scope = ActiveScope.from_spec(spec)
-                    save_active_scope(current_root, locked_scope)
-                    state["active_spec"] = spec.to_dict()
-                    try:
-                        snapshot_before = take_snapshot(spec.workspace_root)
-                        ledger: dict[str, Any]
-                        harness_ok = True
-                        harness_summary = ""
-                        if use_demo:
-                            sim_result = run_isolated_simulation(str(data.get("scenario") or "normal_fix"))
-                            ledger = sim_result.get("ledger") or {}
-                            harness_ok = bool(sim_result.get("success", True))
-                            harness_summary = "demo_simulation"
-                        else:
-                            harness_ok = False
-                            ledger = {"carbon_calls": 0, "hydrogen_calls": 0, "zero_token_local_checks": 0}
-                            harness_summary = "live_llm_not_configured"
-
-                        snapshot_after = take_snapshot(spec.workspace_root)
-                        integrity = compare_snapshots(snapshot_before, snapshot_after, locked_scope)
-
-                        quarantined: list[str] = []
-                        if integrity.forbidden_files_touched:
-                            for rel_path in integrity.forbidden_files_touched:
-                                fpath = spec.workspace_root / rel_path
-                                if fpath.is_file() and not fpath.is_symlink():
-                                    qpath = fpath.with_name(fpath.name + ".ai-modified")
-                                    try:
-                                        fpath.rename(qpath)
-                                        quarantined.append(rel_path)
-                                    except OSError:
-                                        pass
-
-                        verify_report: dict[str, Any] | None = None
-                        verify_error: str | None = None
-                        if integrity.passed and data.get("call_rattel", True):
-                            token = ensure_session_token()
-                            req = urllib.request.Request(
-                                f"{rattel_url}/api/contract-verify",
-                                data=json.dumps(
-                                    {
-                                        "task_id": spec.task_id,
-                                        "spec_hash": spec.spec_hash,
-                                        "workspace_root": str(spec.workspace_root),
-                                        "run_tests": run_tests,
-                                        "persist_history": True,
-                                    }
-                                ).encode("utf-8"),
-                                headers={
-                                    "Content-Type": "application/json",
-                                    "Authorization": f"Bearer {token}",
-                                },
-                                method="POST",
-                            )
-                            try:
-                                with urllib.request.urlopen(req, timeout=min(timeout_s, 600)) as resp:
-                                    verify_report = json.loads(resp.read().decode("utf-8"))
-                            except urllib.error.HTTPError as exc:
-                                err_body = exc.read().decode("utf-8", errors="replace")
-                                verify_error = f"HTTP {exc.code}: {err_body}"
-                            except (urllib.error.URLError, ConnectionRefusedError, TimeoutError, OSError) as exc:
-                                verify_error = f"rattel_be unreachable: {exc}"
-
-                        duration_s = round(time.monotonic() - t0, 2)
-                        verify_ok = bool(verify_report.get("passed")) if verify_report is not None else (not data.get("call_rattel", True))
-                        passed = bool(harness_ok and integrity.passed and verify_ok and not verify_error)
-
-                        result_payload: dict[str, Any] = {
-                            "run_id": run_id,
-                            "task_id": spec.task_id,
-                            "date": datetime.now(timezone.utc).isoformat(),
-                            "passed": passed,
-                            "spec_hash": spec.spec_hash,
-                            "mode": harness_summary,
-                            "integrity": integrity.to_dict(),
-                            "quarantined": quarantined,
-                            "verify_report": verify_report,
-                            "verify_error": verify_error,
-                            "ledger": ledger,
-                            "duration_s": duration_s,
-                        }
-                        if integrity.forbidden_files_touched:
-                            result_payload["severity"] = "critical"
-                            result_payload["warning"] = "DO NOT COMMIT — forbidden files touched"
-
-                        hist_dir = Path.home() / ".harness" / "results"
-                        try:
-                            hist_dir.mkdir(parents=True, exist_ok=True)
-                            report_file = hist_dir / f"{run_id}.json"
-                            report_file.write_text(
-                                json.dumps(result_payload, ensure_ascii=False, indent=2),
-                                encoding="utf-8",
-                            )
-                            result_payload["report_path"] = str(report_file)
-                        except OSError:
-                            pass
-
-                        self._send_json(200, result_payload)
-                        return
-                    finally:
-                        if not keep_spec:
-                            clear_active_scope(current_root)
-                            state["active_spec"] = None
+                    self._send_json(200, result_payload)
+                    return
                 finally:
                     _RUN_LOCK.release()
 
