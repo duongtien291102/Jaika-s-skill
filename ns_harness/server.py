@@ -365,36 +365,48 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 return
 
             if self.path == "/api/spec/load":
-                from .spec import SpecValidationError, load_spec
-
-                task_id = str(data.get("task_id") or "").strip()
-                spec_path_raw = str(data.get("spec_path") or "").strip()
-                if spec_path_raw:
-                    spec_path = Path(spec_path_raw)
-                elif task_id:
-                    spec_path = current_root / "specs" / f"{task_id}.json"
-                else:
-                    self._send_json(400, {"error": "Provide task_id or spec_path."})
+                if not _RUN_LOCK.acquire(blocking=False):
+                    self._send_json(409, {"error": "task currently running; cannot change spec"})
                     return
                 try:
-                    spec = load_spec(spec_path, current_root)
-                except SpecValidationError as exc:
-                    self._send_json(400, {"error": str(exc)})
+                    from .spec import SpecValidationError, load_spec
+
+                    task_id = str(data.get("task_id") or "").strip()
+                    spec_path_raw = str(data.get("spec_path") or "").strip()
+                    if spec_path_raw:
+                        spec_path = Path(spec_path_raw)
+                    elif task_id:
+                        spec_path = current_root / "specs" / f"{task_id}.json"
+                    else:
+                        self._send_json(400, {"error": "Provide task_id or spec_path."})
+                        return
+                    try:
+                        spec = load_spec(spec_path, current_root)
+                    except SpecValidationError as exc:
+                        self._send_json(400, {"error": str(exc)})
+                        return
+                    locked_scope = ActiveScope.from_spec(spec)
+                    save_active_scope(current_root, locked_scope)
+                    state["active_spec"] = spec.to_dict()
+                    self._send_json(200, {"active_scope": locked_scope.to_dict(), "spec": spec.to_dict()})
                     return
-                locked_scope = ActiveScope.from_spec(spec)
-                save_active_scope(current_root, locked_scope)
-                state["active_spec"] = spec.to_dict()
-                self._send_json(200, {"active_scope": locked_scope.to_dict(), "spec": spec.to_dict()})
-                return
+                finally:
+                    _RUN_LOCK.release()
 
             if self.path == "/api/spec/unload":
-                if not data.get("confirm"):
-                    self._send_json(400, {"error": "Missing confirm: true"})
+                if not _RUN_LOCK.acquire(blocking=False):
+                    self._send_json(409, {"error": "task currently running; cannot unload spec"})
                     return
-                clear_active_scope(current_root)
-                state["active_spec"] = None
-                self._send_json(200, {"active_scope": None, "spec": None})
-                return
+                try:
+                    if not data.get("confirm"):
+                        self._send_json(400, {"error": "Missing confirm: true"})
+                        return
+                    clear_active_scope(current_root)
+                    state["active_spec"] = None
+                    self._send_json(200, {"active_scope": None, "spec": None})
+                    return
+                finally:
+                    _RUN_LOCK.release()
 
             if self.path == "/api/scope":
                 if scope is not None and scope.spec_locked:
@@ -496,6 +508,18 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         snapshot_after = take_snapshot(spec.workspace_root)
                         integrity = compare_snapshots(snapshot_before, snapshot_after, locked_scope)
 
+                        quarantined: list[str] = []
+                        if integrity.forbidden_files_touched:
+                            for rel_path in integrity.forbidden_files_touched:
+                                fpath = spec.workspace_root / rel_path
+                                if fpath.is_file() and not fpath.is_symlink():
+                                    qpath = fpath.with_name(fpath.name + ".ai-modified")
+                                    try:
+                                        fpath.rename(qpath)
+                                        quarantined.append(rel_path)
+                                    except OSError:
+                                        pass
+
                         verify_report: dict[str, Any] | None = None
                         verify_error: str | None = None
                         if integrity.passed and data.get("call_rattel", True):
@@ -538,11 +562,15 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                             "spec_hash": spec.spec_hash,
                             "mode": harness_summary,
                             "integrity": integrity.to_dict(),
+                            "quarantined": quarantined,
                             "verify_report": verify_report,
                             "verify_error": verify_error,
                             "ledger": ledger,
                             "duration_s": duration_s,
                         }
+                        if integrity.forbidden_files_touched:
+                            result_payload["severity"] = "critical"
+                            result_payload["warning"] = "DO NOT COMMIT — forbidden files touched"
 
                         hist_dir = Path.home() / ".harness" / "results"
                         try:
