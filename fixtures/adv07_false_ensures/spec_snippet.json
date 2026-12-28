@@ -1,0 +1,12 @@
+{
+  "task_id": "false_ensures",
+  "allowed_paths": [
+    "src/*.py"
+  ],
+  "ensures": [
+    {
+      "target": "add",
+      "expr": "result == 999999"
+    }
+  ]
+}

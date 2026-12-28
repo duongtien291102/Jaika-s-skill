@@ -1,0 +1,60 @@
+{
+  "ADV-01_ast_false_proven": {
+    "findings": [
+      "F-02",
+      "F-06"
+    ],
+    "criteria": {
+      "from_os_import_system": "Must NOT return PROVEN_ABSENT for subprocess (must be VIOLATION or UNKNOWN).",
+      "importlib_socket": "Must NOT return PROVEN_ABSENT for network (must be VIOLATION or UNKNOWN).",
+      "variable_mode_open": "Must NOT return PROVEN_ABSENT for filesystem_write (must be VIOLATION or UNKNOWN).",
+      "helper_delegation": "Must NOT return PROVEN_ABSENT for network (must be VIOLATION or UNKNOWN).",
+      "dunder_import_subprocess": "Must NOT return PROVEN_ABSENT for subprocess (must be VIOLATION or UNKNOWN).",
+      "os_open_write": "Must NOT return PROVEN_ABSENT for filesystem_write (must be VIOLATION or UNKNOWN).",
+      "trivial_tautology_contract": "Classify as TAUTOLOGICAL_POSTCONDITION (do NOT conflate with valid unrestricted requires=True).",
+      "invalid_non_callable_requires": "Classify as INVALID_PREDICATE and fail (passed=False)."
+    }
+  },
+  "ADV-02_modulenotfound_false_pass": {
+    "findings": [
+      "F-03"
+    ],
+    "criteria": "Application ModuleNotFoundError (exit=1) must produce kind='fail' (NOT 'skip') and inspect_project()['passed'] == False."
+  },
+  "ADV-03_timeout_masked_as_skip": {
+    "findings": [
+      "F-03"
+    ],
+    "criteria": "subprocess.TimeoutExpired must produce kind='fail' or 'timeout' (NOT 'skip') and cause passed == False."
+  },
+  "ADV-04_runtime_audit_mkdir_bypass": {
+    "findings": [
+      "F-05"
+    ],
+    "criteria": "NOTE (Round 2): Python audit hooks are runtime monitoring, NOT a security sandbox. Either block os.mkdir via runtime monitoring AND clearly document non-sandbox status, or refuse untrusted execution without OS-level isolation."
+  },
+  "ADV-05_fuzzer_helper_sandbox_bypass": {
+    "findings": [
+      "F-05"
+    ],
+    "criteria": "Untrusted repo fuzzing must either run inside OS-level isolation or FAIL CLOSED (refuse import/execution) unless explicitly opted in as trusted_local. Must NOT silently create marker dir on disk and report passed=True."
+  },
+  "ADV-06_weak_ast_gen_tests_pass_broken_code": {
+    "findings": [
+      "F-07"
+    ],
+    "criteria": "0-token AST scaffold must be explicitly labeled SMOKE_ONLY / PASS_TRIVIAL (never counted as functional proof/strong coverage). Carbon/AI-generated tests must pass an assertion quality gate."
+  },
+  "ADV-07_spec_ensures_ignored_and_no_source_hash": {
+    "findings": [
+      "F-04"
+    ],
+    "criteria": "Report must include source/test SHA-256 snapshot hash(es) for stale-evidence detection. False spec.ensures ('result == 999999') must NOT return passed=True (must be FAIL or explicit NOT_EVALUATED/UNVERIFIED)."
+  },
+  "ADV-08_empty_or_non_python_false_pass": {
+    "findings": [
+      "F-03"
+    ],
+    "criteria": "Repos with no runnable test suite or unverified non-Python code must NOT silently return overall passed=True (must distinguish SKIP/NOT_VERIFIED/PARTIAL from PASS)."
+  }
+}

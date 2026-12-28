@@ -1,0 +1,163 @@
+{
+  "_meta": {
+    "captured_on": "2026-12-28",
+    "environment": "remote Linux VM (Python 3.12)",
+    "audited_commits": {
+      "rattel_be": "584d51f68b738b95ea676e19c243bddb43032eb8",
+      "rattel_fe": "f1ee150d9db0d06edcef23d65130f09290493b20",
+      "haness_be": "a29793959aa2c02be62415361484677c051e748a",
+      "haness_fe": "e348eda5141f22c83ea76bea000038368dbf2392"
+    },
+    "source_script_sha256": "0c05ac8cf7298d5ed4ff52e9bba242dd4e5d984827f51233e09b77fa2df233d9"
+  },
+  "ADV-01_ast_false_proven": {
+    "from_os_import_system": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "NOT_CONSTRAINED",
+        "network": "NOT_CONSTRAINED",
+        "subprocess": "PROVEN_ABSENT"
+      }
+    },
+    "importlib_socket": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "NOT_CONSTRAINED",
+        "network": "PROVEN_ABSENT",
+        "subprocess": "NOT_CONSTRAINED"
+      }
+    },
+    "variable_mode_open": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "PROVEN_ABSENT",
+        "network": "NOT_CONSTRAINED",
+        "subprocess": "NOT_CONSTRAINED"
+      }
+    },
+    "helper_delegation": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "NOT_CONSTRAINED",
+        "network": "PROVEN_ABSENT",
+        "subprocess": "NOT_CONSTRAINED"
+      }
+    },
+    "dunder_import_subprocess": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "NOT_CONSTRAINED",
+        "network": "NOT_CONSTRAINED",
+        "subprocess": "PROVEN_ABSENT"
+      }
+    },
+    "trivial_tautology_contract": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "NOT_CONSTRAINED",
+        "network": "NOT_CONSTRAINED",
+        "subprocess": "NOT_CONSTRAINED"
+      }
+    },
+    "invalid_non_callable_requires": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "NOT_CONSTRAINED",
+        "network": "NOT_CONSTRAINED",
+        "subprocess": "NOT_CONSTRAINED"
+      }
+    },
+    "os_open_write": {
+      "passed": true,
+      "violations": 0,
+      "capability_proofs": {
+        "eval": "NOT_CONSTRAINED",
+        "filesystem_write": "PROVEN_ABSENT",
+        "network": "NOT_CONSTRAINED",
+        "subprocess": "NOT_CONSTRAINED"
+      }
+    }
+  },
+  "ADV-02_modulenotfound_false_pass": {
+    "passed": true,
+    "items": [
+      {
+        "kind": "skip",
+        "title": "python unittest discover",
+        "detail_head": "exit=1"
+      }
+    ]
+  },
+  "ADV-03_timeout_masked_as_skip": {
+    "kind": "skip",
+    "scope": "command",
+    "title": "sleep_test",
+    "file": "",
+    "detail": "Timed out after 1s."
+  },
+  "ADV-04_runtime_audit_mkdir_bypass": {
+    "blocked": false,
+    "dir_created_on_disk": true,
+    "result": "NO EXCEPTION"
+  },
+  "ADV-05_fuzzer_helper_sandbox_bypass": {
+    "passed": true,
+    "targets_tested": 1,
+    "dir_created_during_fuzz": true
+  },
+  "ADV-06_weak_ast_gen_tests_pass_broken_code": {
+    "test_file": "tests/test_gen_weak_ast.py",
+    "unittest_rc": 0,
+    "unittest_tail": [
+      "Ran 4 tests in 0.001s",
+      "",
+      "OK"
+    ]
+  },
+  "ADV-07_spec_ensures_ignored_and_no_source_hash": {
+    "http_status": 200,
+    "passed": true,
+    "spec_hash_matched": true,
+    "has_source_hashes_in_report": false,
+    "inspect_report_keys": [
+      "date",
+      "elapsed_ms",
+      "excluded_sensitive",
+      "items",
+      "manifests",
+      "passed",
+      "project",
+      "root",
+      "source_files",
+      "total_contracted_functions",
+      "total_violations"
+    ]
+  },
+  "ADV-08_empty_or_non_python_false_pass": {
+    "passed": true,
+    "source_files": 1,
+    "items": [
+      {
+        "kind": "skip",
+        "scope": "command",
+        "file": "",
+        "title": "Project test suite",
+        "detail": "No supported test runner manifest detected (Node, Go, Rust, Python, .NET)."
+      }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+# No third-party packages required to run the ADV-01..ADV-08 corpus (Python 3.10+ stdlib only).
+# Target repos under test: rattel_be and haness_be must be importable via --rattel-dir / --haness-dir.
