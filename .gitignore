@@ -3,27 +3,27 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
-build/
-dist/
+/build/
+/dist/
 *.egg-info/
 .agents/active_scope.json
 
 # Test & coverage caches
 .hypothesis/
 .coverage
-htmlcov/
-coverage.xml
+/htmlcov/
+/coverage.xml
 
 # Local temp, logs & IDE
-*.log
+/logs/*.log
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/
+/.vscode/
+/.idea/
 
 # Secrets & environment
-.env
-.env.*
-!.env.example
-*.pem
-*.key
+/.env
+/.env.local
+/.env.*.local
+/.local-keys/*.pem
+/.local-keys/*.key
