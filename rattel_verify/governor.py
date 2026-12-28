@@ -38,7 +38,8 @@ class Budget:
 
     def stats(self):
         return dict(duration_s=round(time.monotonic()-self.started, 3), peak_sampled_rss_bytes=self.peak_bytes or None,
-                    ram_measurement="sampled process tree RSS" if psutil else "unavailable",
+                    ram_measurement="sampled process tree RSS" if psutil else "RESOURCE_MONITOR_UNAVAILABLE",
+                    hard_memory_limit=False,
                     memory_budget_mb=self.memory_mb, concurrency=1)
 
 

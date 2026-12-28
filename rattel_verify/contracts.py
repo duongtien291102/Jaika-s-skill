@@ -25,12 +25,12 @@ _FORBIDDEN_IMPORTS: dict[str, set[str]] = {
 _FORBIDDEN_CALL_ATTRS: dict[str, set[str]] = {
     "network": {"socket.socket", "socket.create_connection", "urllib.request.urlopen", "requests.get", "requests.post", "httpx.get", "httpx.post"},
     "subprocess": {"os.system", "os.popen", "subprocess.run", "subprocess.Popen", "subprocess.call", "subprocess.check_output"},
-    "filesystem_write": {"os.remove", "os.unlink", "os.rmdir", "shutil.rmtree", "os.rename", "os.replace"},
+    "filesystem_write": {"os.mkdir", "os.remove", "os.unlink", "os.rmdir", "shutil.rmtree", "os.rename", "os.replace"},
     "eval": {"eval", "exec", "compile"},
 }
 
 _FORBIDDEN_METHODS: dict[str, set[str]] = {
-    "filesystem_write": {"write_text", "write_bytes", "unlink", "rmdir"},
+    "filesystem_write": {"mkdir", "write_text", "write_bytes", "unlink", "rmdir"},
 }
 
 
@@ -60,7 +60,7 @@ def _audit_hook(event: str, args: tuple[Any, ...]) -> None:
                 raise ContractViolationError(
                     f"Negative-Space violation: forbidden capability 'filesystem_write' triggered (open mode='{mode}')."
                 )
-        elif event in ("os.remove", "os.unlink", "os.rmdir", "os.rename", "os.truncate"):
+        elif event in ("os.mkdir", "os.remove", "os.unlink", "os.rmdir", "os.rename", "os.truncate"):
             raise ContractViolationError(
                 f"Negative-Space violation: forbidden capability 'filesystem_write' triggered ({event})."
             )
@@ -137,9 +137,9 @@ def contract(
     if unknown:
         raise ValueError(f"Unknown forbids capabilities: {sorted(unknown)}. Allowed: {sorted(ALLOWED_FORBIDS)}")
 
-    req_list = _normalize_predicates(requires)
+    req_list = [] if requires is True else _normalize_predicates(requires)
     ens_list = _normalize_predicates(ensures)
-    if not req_list and not ens_list and not forbids_set:
+    if requires is not True and not req_list and not ens_list and not forbids_set:
         raise ValueError("Empty @contract() is not allowed; specify requires, ensures, or forbids.")
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -269,6 +269,12 @@ def _find_trivial_contract_predicates(
                 and isinstance(entry.elts[1].value, str)
             ):
                 target = entry.elts[0]
+            if kw.arg == "requires" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+                continue
+            if isinstance(target, (ast.Constant, ast.Dict, ast.Set, ast.List, ast.Tuple)):
+                violations.append(dict(file=filename, function=fn_name, lineno=target.lineno,
+                                       capability="contract", rule="invalid_predicate",
+                                       message=f"{kw.arg} must supply a callable predicate."))
             if kw.arg == "ensures" and _is_trivial_truthy_lambda(target):
                 violations.append({
                     "file": filename,
@@ -533,7 +539,9 @@ def verify_source_contracts_ast(source: str, filename: str = "<snippet>") -> dic
             elif cap in violated_caps:
                 proofs[cap] = "VIOLATION"
             else:
-                proofs[cap] = "NO_PATTERN_DETECTED"
+                dynamic_call = any(isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in {"abs","min","max"})
+                                   for stmt in node.body for n in ast.walk(stmt))
+                proofs[cap] = "UNKNOWN" if dynamic_call else "NO_PATTERN_DETECTED"
 
         functions.append({
             "name": node.name,

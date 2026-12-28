@@ -297,6 +297,8 @@ def _extract_predicates(call: ast.Call, arg_name: str) -> list[ast.Lambda]:
     for kw in call.keywords:
         if kw.arg != arg_name:
             continue
+        if arg_name == "requires" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+            continue
         entries: list[ast.AST]
         if isinstance(kw.value, (ast.List, ast.Tuple)):
             if (
@@ -451,34 +453,46 @@ def _prove_function(
 
         # Vary the output independently of the implementation. An output constraint
         # that holds for every possible output conveys no behavioral information.
-        if not isinstance(result_expr, tuple):
-            alt = z3.FreshConst(result_expr.sort(), prefix="rattel_output")
-            alternate = dict(param_vars, result=alt)
-            alternate_checks = []
-            post = z3.And(*[_eval_expr(l.body, alternate, alternate_checks) for l in ensures_lambdas])
-            if not alternate_checks:
-                domain_solver.push()
-                domain_solver.add(z3.Not(post))
-                tautology = domain_solver.check() == z3.unsat
-                domain_solver.pop()
-                if tautology:
-                    base.update(status="UNSUPPORTED", detail="tautological_postcondition",
-                                solver_result="unsat", adequacy={"classification":"solver","query":"arbitrary_output_violates_ensures"})
-                    return base
-                domain_solver.push()
-                domain_solver.add(post)
-                contradiction = domain_solver.check() == z3.unsat
-                domain_solver.pop()
-                mutations = []
-                for value in ([0, 1, -1] if _is_int_sort(alt) else [True, False]):
-                    domain_solver.push()
-                    domain_solver.add(alt == value, z3.Not(post))
-                    killed = domain_solver.check()
-                    domain_solver.pop()
-                    if killed == z3.unsat:
-                        mutations.append({"return":value, "assessment":"contract_accepts_constant"})
-                base["adequacy"] = {"contradictory_postconditions": contradiction,
-                                    "constant_mutations": mutations, "weakness_classification":"heuristic"}
+        def independent_output(expr):
+            if isinstance(expr, tuple):
+                return tuple(independent_output(part) for part in expr)
+            return z3.FreshConst(expr.sort(), prefix="rattel_output")
+
+        alt = independent_output(result_expr)
+        alternate = dict(param_vars, result=alt)
+        alternate_checks = []
+        post = z3.And(*[_eval_expr(l.body, alternate, alternate_checks) for l in ensures_lambdas])
+        if alternate_checks:
+            raise _UnsupportedSMT("adequacy requires total output predicates")
+        domain_solver.push()
+        domain_solver.add(z3.Not(post))
+        adequacy_result = domain_solver.check()
+        if adequacy_result == z3.unknown:
+            base.update(status="UNVERIFIED", detail="adequacy_unknown", solver_result="unknown")
+            return base
+        tautology = adequacy_result == z3.unsat
+        domain_solver.pop()
+        if tautology:
+            base.update(status="UNSUPPORTED", detail="tautological_postcondition",
+                        solver_result="unsat", adequacy={"classification":"solver","query":"arbitrary_output_violates_ensures"})
+            return base
+        domain_solver.push()
+        domain_solver.add(post)
+        contradiction = domain_solver.check() == z3.unsat
+        domain_solver.pop()
+        mutations = []
+        values = []
+        if not isinstance(alt, tuple):
+            values = [0, 1, -1] if _is_int_sort(alt) else [True, False]
+        for value in values:
+            domain_solver.push()
+            domain_solver.add(alt == value, z3.Not(post))
+            killed = domain_solver.check()
+            domain_solver.pop()
+            if killed == z3.unsat:
+                mutations.append({"return":value, "assessment":"contract_accepts_constant"})
+        base["adequacy"] = {"contradictory_postconditions": contradiction,
+                            "constant_mutations": mutations, "weakness_classification":"heuristic"}
         unreachable = []
         for line, arm, reachable in branches[:64]:
             domain_solver.push()
@@ -563,6 +577,19 @@ def prove_source_smt(
             "elapsed_ms": round((time.perf_counter() - start) * 1000, 2),
         }
 
+    # Conservative across scopes: a binding anywhere may shadow a modeled builtin.
+    shadowed = set()
+    for binding in ast.walk(tree):
+        if isinstance(binding, ast.Name) and isinstance(binding.ctx, (ast.Store, ast.Del)):
+            shadowed.add(binding.id)
+        elif isinstance(binding, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            shadowed.add(binding.name)
+        elif isinstance(binding, ast.alias):
+            shadowed.add(binding.asname or binding.name.split(".")[0])
+        elif isinstance(binding, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            shadowed.add(binding.name)
+        elif isinstance(binding, ast.MatchMapping):
+            shadowed.add(binding.rest)
     results: list[dict[str, Any]] = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -571,15 +598,12 @@ def prove_source_smt(
             matched = _is_contract_decorator(dec)
             if matched is not None:
                 started = time.perf_counter()
-                shadowed = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-                shadowed.update(n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef)))
-                shadowed.update(n.arg for n in ast.walk(node) if isinstance(n, ast.arg))
-                shadowed.update(n.asname or n.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.alias))
+                bindings = shadowed | {n.arg for n in ast.walk(node) if isinstance(n, ast.arg)}
                 calls = {n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
                 if isinstance(node, ast.AsyncFunctionDef):
                     results.append(dict(function=node.name, lineno=node.lineno, status="UNSUPPORTED",
                                         detail="async contract not modeled", counterexample=None, elapsed_ms=0))
-                elif shadowed & calls & {"min","max","abs"}:
+                elif calls & {"min", "max", "abs"} and ("*" in bindings or bindings & calls & {"min", "max", "abs"}):
                     results.append(dict(function=node.name, lineno=node.lineno, status="UNSUPPORTED",
                                         detail="shadowed builtin", counterexample=None, elapsed_ms=0))
                 elif not is_z3_available():

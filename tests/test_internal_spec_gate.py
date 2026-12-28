@@ -39,6 +39,8 @@ class SpecGateRegression(unittest.TestCase):
                 self.assertFalse(result["passed"])
                 expected = {"status": "SPEC_OBLIGATIONS_NOT_EVALUATED", "evaluated_count": 0,
                             "declared_counts": {"requires": 0, "ensures": 1, "invariants": 0}}
+                expected.update(total=1, proven=0, violated=0, domain_checked=0, unsupported=1, unverified=0,
+                                obligations=[dict(section="ensures", index=0, status="UNSUPPORTED")])
                 self.assertEqual(result["spec_evaluation"], expected)
                 from rattel_verify.history import list_reports
                 self.assertEqual(list_reports(history_dir)[0]["spec_evaluation"], expected)

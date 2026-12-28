@@ -298,8 +298,15 @@ def _run_plan(plan: dict[str, Any], timeout_s: int = 120) -> dict[str, Any]:
         raw_stderr = proc.stderr or ""
         raw_log = ANSI_RE.sub("", raw_stdout + "\n" + raw_stderr)
         tail = mask_secrets(raw_log[-6000:].strip())
-        unavailable = bool(re.search(r"command not found|not recognized as an internal|No module named", raw_log, re.IGNORECASE))
-        kind = "skip" if unavailable else ("pass" if proc.returncode == 0 else "fail")
+        kind = "pass" if proc.returncode == 0 else "fail"
+        reason = None
+        if proc.returncode:
+            if "ModuleNotFoundError:" in raw_log:
+                reason = "DEPENDENCY_MISSING"
+            elif "ImportError:" in raw_log:
+                reason = "APPLICATION_IMPORT_ERROR"
+            else:
+                reason = "EXECUTION_FAILURE"
         test_result = (
             asdict(parse_runner_output(
                 str(runner_id),
@@ -330,6 +337,7 @@ def _run_plan(plan: dict[str, Any], timeout_s: int = 120) -> dict[str, Any]:
             "title": plan["name"],
             "file": "",
             "detail": detail_text,
+            "reason": reason,
             "test_result": test_result,
         }
     except FileNotFoundError:
@@ -338,11 +346,12 @@ def _run_plan(plan: dict[str, Any], timeout_s: int = 120) -> dict[str, Any]:
             "scope": "command",
             "title": plan["name"],
             "file": "",
+            "reason": "RUNNER_MISSING",
             "detail": f"Tool not installed: {cmd[0]}",
         }
     except subprocess.TimeoutExpired:
         return {
-            "kind": "skip",
+            "kind": "timeout",
             "scope": "command",
             "title": plan["name"],
             "file": "",
@@ -519,6 +528,11 @@ def collect_proofs(source, rel, proof_functions, items, *, solver_ms=2000, trust
         items.append(dict(scope="z3", kind=kind, file=rel, title=f"{rel}:{fn['lineno']} · {fn['function']} · {status}", detail=detail))
 
 
+def tracked_inputs(root, files, manifests):
+    return files + manifests + [str(p.relative_to(root)) for p in root.iterdir()
+                                   if p.is_file() and (p.name.endswith(".lock") or p.name in ("package-lock.json","requirements.txt","tsconfig.json","Cargo.lock"))]
+
+
 def _inspect_project(
     folder: str | Path,
     *,
@@ -540,11 +554,11 @@ def _inspect_project(
         raise FileNotFoundError(f"Directory not found: {root}")
 
     from .trust import trusted_project
-    trusted_replay = trusted_replay and trusted_project(root)
+    trusted_at_start = trusted_project(root)
+    trusted_replay = trusted_replay and trusted_at_start
     files, manifests, excluded = inventory_project(root)
     items: list[dict[str, Any]] = []
-    tracked = files + manifests + [str(p.relative_to(root)) for p in root.iterdir()
-                                   if p.is_file() and (p.name.endswith(".lock") or p.name in ("package-lock.json","requirements.txt","tsconfig.json","Cargo.lock"))]
+    tracked = tracked_inputs(root, files, manifests)
     initial_snapshot = evidence.snapshot(root, tracked)
     proof_functions = []
     total_contract_fns = 0
@@ -642,7 +656,7 @@ def _inspect_project(
         detail += " · Thiếu z3-solver"
     items.append(dict(scope="z3", kind="info", file="", title="Z3 · " + smt_summary["status"], detail=detail))
     command_results = [i["kind"] for i in items if i["scope"] == "command"]
-    test_status = ("FAIL" if "fail" in command_results else "PASS" if command_results and
+    test_status = ("FAIL" if "fail" in command_results else "TIMEOUT" if "timeout" in command_results else "PASS" if command_results and
                    all(k == "pass" for k in command_results) else "NOT_RUN" if not run_tests else "INCOMPLETE")
     has_fail = any(i["kind"] == "fail" for i in items)
     passed = not has_fail
@@ -687,6 +701,8 @@ def _inspect_project(
             initial_snapshot != evidence.snapshot(root, tracked)):
         report["incomplete_reason"] = "SOURCE_CHANGED_DURING_RUN"
     report["evidence"]["runner_versions"] = evidence.runner_versions(root, items)
+    report["evidence"]["trusted_at_start"] = trusted_at_start
+    report["generated_tests_pending_review"] = list(evidence.generated_test_markers(root, files))
     evidence.apply_gate(report)
     if fuzz_report is not None:
         report["fuzz"] = fuzz_report
@@ -731,12 +747,13 @@ def inspect_project(folder, *, profile=None, budget=None, cancel=None, **options
         control.check()
     except governor.BudgetExceeded as exc:
         reason = str(exc)
+        timed_out = reason in ("TASK_TIMEOUT", "RUN_TIMEOUT")
         report = dict(root=str(root), project=root.name, date=datetime.now(timezone.utc).isoformat(),
                       passed=False, quality_gate="INCOMPLETE", verification_level="INCOMPLETE",
-                      test_status="INCOMPLETE", source_files=0, total_violations=0, excluded_sensitive=[],
+                      timed_out=timed_out, test_status="TIMEOUT" if timed_out else "INCOMPLETE", source_files=0, total_violations=0, excluded_sensitive=[],
                       incomplete_reason=reason, smt={"status":"INCOMPLETE","functions":[]},
                       elapsed_ms=round(control.stats()["duration_s"]*1000), items=[
-                          dict(scope="command",kind="skip",title="Resource governor",detail=reason)])
+                          dict(scope="command",kind="timeout" if timed_out else "skip",title="Resource governor",detail=reason)])
         report["evidence"] = evidence.identity(root, {}, [], {"observation":"interrupted; snapshot unavailable"})
         report["evidence"]["source_fingerprint"] = None
     finally:

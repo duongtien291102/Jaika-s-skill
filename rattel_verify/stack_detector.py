@@ -43,9 +43,9 @@ class StackInfo:
 def strip_comments(text: str, style: str = "python") -> str:
     """Strip comments from config text before substring/regex matching."""
     if style == "js":
-        # Remove block comments /* ... */ then single-line // comments.
-        no_block = re.sub(r"/\*[\s\S]*?\*/", "", text)
-        return "\n".join(line for line in no_block.splitlines() if not re.match(r"^\s*//", line))
+        # Preserve quoted Jest globs, which can contain block-comment delimiters.
+        tokens = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*""", re.S)
+        return tokens.sub(lambda m: " " if m[0].startswith("/") else m[0], text)
     if style == "ini":
         return "\n".join(line for line in text.splitlines() if not re.match(r"^\s*[;#]", line))
     # Default: python / requirements.txt / toml

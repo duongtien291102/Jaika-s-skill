@@ -535,7 +535,9 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
             try:
                 files, manifests, excluded = inventory_project(target)
                 from .evidence import snapshot
-                initial_snapshot = snapshot(target,files+manifests)
+                from .project_runner import tracked_inputs
+                tracked = tracked_inputs(target, files, manifests)
+                initial_snapshot = snapshot(target, tracked)
                 plans = _detect_test_plans(target, files, manifests) if run_tests else []
                 first_cmd = plans[0]["cmd"] if plans else []
                 if not _send_event(
@@ -695,7 +697,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                                 kind = "skip"
                                 prefix = "Cancelled by user.\n"
                             elif job_entry["timed_out"]:
-                                kind = "fail"
+                                kind = "timeout"
                                 prefix = f"Timed out after {timeout_s}s.\n"
                             else:
                                 kind = "pass" if rc == 0 else "fail"
@@ -751,12 +753,14 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 }
                 from .evidence import apply_gate, identity, snapshot
                 kinds = [item["kind"] for item in items if item["scope"] == "command"]
-                report["test_status"] = "FAIL" if "fail" in kinds else ("PASS" if kinds and all(k=="pass" for k in kinds) else "INCOMPLETE")
+                report["test_status"] = "TIMEOUT" if job_entry["timed_out"] else "FAIL" if "fail" in kinds else ("PASS" if kinds and all(k=="pass" for k in kinds) else "INCOMPLETE")
                 report["smt"] = dict(**proof_summary(proof_functions, available=is_z3_available()), functions=proof_functions)
-                if snapshot(target,files+manifests) != initial_snapshot:
+                if snapshot(target,tracked) != initial_snapshot:
                     report["incomplete_reason"] = "SOURCE_CHANGED_DURING_RUN"
+                from .evidence import generated_test_markers
+                report["generated_tests_pending_review"] = list(generated_test_markers(target, files))
                 apply_gate(report)
-                report["evidence"] = identity(target, initial_snapshot, proof_functions, {"transport":"sse","run_tests":run_tests,"run_fuzz":run_fuzz})
+                report["evidence"] = identity(target, initial_snapshot, proof_functions, {"transport":"sse","run_tests":run_tests,"run_fuzz":run_fuzz,"trusted":trusted_project(target)})
                 if fuzz_report is not None:
                     report["fuzz"] = fuzz_report
                 report_path = ""
@@ -870,18 +874,16 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 persist = bool(data.get("persist_history", True))
                 inspect_rep = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=False)
                 inspect_rep["spec_hash"] = current_hash
-                counts = {name: len(raw_spec.get(name, [])) for name in clause_names}
-                obligations = [name for name, count in counts.items() if count]
-                inspect_rep["spec_evaluation"] = {
-                    "status": "SPEC_OBLIGATIONS_NOT_EVALUATED" if obligations else "NO_SPEC_OBLIGATIONS",
-                    "declared_counts": counts,
-                    "evaluated_count": 0,
-                }
-                if obligations:
-                    from .evidence import apply_gate
-                    inspect_rep.setdefault("incomplete_reason", "SPEC_OBLIGATIONS_NOT_EVALUATED")
-                    inspect_rep["items"].append(dict(scope="contract", kind="skip", file=str(spec_path.name),
-                                                     title="Haness spec", detail="Not evaluated: " + ", ".join(obligations)))
+                from .spec_checks import evaluate
+                from .evidence import apply_gate
+                evaluation = evaluate(target, raw_spec, inspect_rep)
+                inspect_rep["spec_evaluation"] = evaluation
+                if evaluation["status"] not in ("NO_SPEC_OBLIGATIONS", "PROVEN"):
+                    violated = evaluation["violated"] > 0
+                    if not violated:
+                        inspect_rep.setdefault("incomplete_reason", evaluation["status"])
+                    inspect_rep["items"].append(dict(scope="contract", kind="fail" if violated else "skip",
+                                                     file=spec_path.name, title="Haness spec", detail=evaluation["status"]))
                     apply_gate(inspect_rep)
                 report_path = ""
                 if persist:
