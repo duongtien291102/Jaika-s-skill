@@ -288,6 +288,11 @@ function renderReport(report) {
               <span style="display:inline-flex;align-items:center;gap:6px;">${renderSmtBadge(fn.status)}<span class="mono" style="font-size:11px;color:var(--ink-muted);">${escapeHtml(fn.elapsed_ms)} ms</span></span>
             </div>
             <span>${escapeHtml(fn.detail || "")}</span>${ce}
+            <dl>${[["verified_properties","Thuộc tính đã chứng minh"],["preconditions","Điều kiện trước"],
+              ["postconditions","Điều kiện sau"],["input_domain","Miền đầu vào"],["assumptions","Giả định"],
+              ["solver_result","Solver"],["unsupported_behaviors","Chưa hỗ trợ"],["limitations","Giới hạn"]]
+              .filter(([key]) => fn[key] != null && Object.keys(Object(fn[key])).length)
+              .map(([key,label]) => `<dt>${label}</dt><dd>${escapeHtml(JSON.stringify(fn[key]))}</dd>`).join("")}</dl>
           </li>`;
         })
         .join("");
@@ -453,7 +458,7 @@ function renderInspectReport(data) {
   const warnHtml = warnings.length
     ? `<ul class="coverage-warnings">${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
     : "";
-  const stats = `Gate: ${escapeHtml(data.quality_gate || "—")} · ${escapeHtml(data.project)} · Test: ${escapeHtml(data.test_status || "—")} · Z3: ${escapeHtml(data.smt?.status || "—")} · ${escapeHtml(data.source_files)} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${escapeHtml(data.total_violations)} vi phạm @contract · ${escapeHtml(data.elapsed_ms)} ms`;
+  const stats = `Gate: ${escapeHtml(data.quality_gate || "—")} · ${escapeHtml(data.project)} · Contract: ${escapeHtml(data.contract_status || "—")} · Fuzz: ${escapeHtml(data.fuzz_status || "—")} · PBT: ${escapeHtml(data.pbt_status || "—")} · Test: ${escapeHtml(data.test_status || "—")} · Z3: ${escapeHtml(data.smt?.status || "—")} · ${escapeHtml(data.source_files)} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${escapeHtml(data.total_violations)} vi phạm @contract · ${escapeHtml(data.elapsed_ms)} ms`;
   els.workspaceSummary.innerHTML = `<div class="workspace-summary-head">${badgeHtml}<span>${stats}</span></div>${warnHtml}`;
   els.workspaceFiles.innerHTML = (data.items || [])
     .map(
@@ -728,7 +733,7 @@ async function loadHistory() {
           const levelBadge = r.verification_level ? ` ${renderVerificationBadge(r.quality_gate || "LEGACY_UNVERIFIED", r.passed)}` : "";
           return `<li class="diag-item ${itemTone}">
           <details data-id="${escapeHtml(r.id)}">
-            <summary><strong class="mono">${escapeHtml(r.quality_gate || "LEGACY_UNVERIFIED")} · ${escapeHtml(r.project)} · Test: ${escapeHtml(r.test_status || "—")} · Z3: ${escapeHtml(r.proof_status || "—")} · #${escapeHtml(r.id)}</strong>${levelBadge}
+            <summary><strong class="mono">${escapeHtml(r.quality_gate || "LEGACY_UNVERIFIED")} · ${escapeHtml(r.evidence_state || "—")} · ${escapeHtml(r.project)} · Contract: ${escapeHtml(r.contract_status || "—")} · Fuzz: ${escapeHtml(r.fuzz_status || "—")} · PBT: ${escapeHtml(r.pbt_status || "—")} · Test: ${escapeHtml(r.test_status || "—")} · Z3: ${escapeHtml(r.proof_status || "—")} · #${escapeHtml(r.id)}</strong>${levelBadge}
               <span>${escapeHtml(r.source_files)} tệp · ${escapeHtml(r.total_violations)} vi phạm tĩnh · ${escapeHtml(r.elapsed_ms)} ms</span>
             </summary>
             <div class="history-log"></div>
