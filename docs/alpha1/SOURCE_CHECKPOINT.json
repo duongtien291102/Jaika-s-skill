@@ -1,0 +1,13 @@
+{
+  "checkpoint": "JAIKA-V03-A1-3F8AACF59589",
+  "commits": {
+    "rattel_be": "f82621cbc5228ae47827b0122fd81180a3758e1f",
+    "rattel_fe": "da48fa4728fb51c03e1ad821f6b2a9bfa17e7d13",
+    "haness_be": "6be0df01b8d1e872c92f22ca9b374d7a2e6d94c3",
+    "haness_fe": "6ed94c86ec8bc9b33713c32bbaaeb2a2a097f9a5",
+    "adversarial-corpus": "18622c4fdc3125e22accbc4f4217c9536b5378ab",
+    "workspace_source": "4eaf67da3c8373d5a090e7445207154892933950"
+  },
+  "source_manifest_sha256": "3f8aacf59589d191a89c3b8b57b6254c88509d00237ff6c4e011fa821b0c73da",
+  "fingerprint_encoding": "SHA-256 of UTF-8 canonical JSON of commits (keys sorted, no spaces)"
+}

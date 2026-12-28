@@ -1,0 +1,197 @@
+{
+  "correct": {
+    "schema_version": 2,
+    "run_id": "0080f9dc5aa94b0ebb81318afa2822c4",
+    "context_fingerprint": "4078018c62021c886f94b030e2a4e88e48e36f76df769c21ed0bbf81cd4cd6b5",
+    "input_sha256": {
+      "app.py": "d1736227ad4aab348e32198306c77352f363c0b242fc1ae4f1310655170f392f",
+      "oracle.json": "cf39d3ca945bd6910af6bd49ec96ff6e637e38137c36d5a01296495b718ff5f9",
+      "registry.json": "314616fc8e7b9891e00ad4e4fa24f7cdff13f535ddefe6e3566717cbe21004cf",
+      "spec.json": "f3908cb575040606ae0b155cbead82d29e38a97ad563e87f9d1f022da75babba"
+    },
+    "environment": {
+      "python": "3.13.14",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "executable_sha256": "b70275ad94210fce7548761143be5e177769721045e287bb6c80aac3f928c65b",
+      "deps": {
+        "z3-solver": "5.5.0.0",
+        "hypothesis": "6.179.0",
+        "psutil": "7.2.2"
+      }
+    },
+    "rows": [
+      {
+        "schema_version": 2,
+        "run_id": "0080f9dc5aa94b0ebb81318afa2822c4",
+        "obligation_id": "check",
+        "context_fingerprint": "4078018c62021c886f94b030e2a4e88e48e36f76df769c21ed0bbf81cd4cd6b5",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.add",
+        "rule_version": 1,
+        "capability": "smt",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 8
+        },
+        "applicability_reason": "pilot",
+        "oracle_approved": true,
+        "rule_revision": "2e9a7bbe59b5795e333bfa71ef5c561e0da5ee6c95688bb985045cf4299fcba7",
+        "spec_sha256": "f3908cb575040606ae0b155cbead82d29e38a97ad563e87f9d1f022da75babba",
+        "oracle_sha256": "cf39d3ca945bd6910af6bd49ec96ff6e637e38137c36d5a01296495b718ff5f9",
+        "fixture_sha256": "d1736227ad4aab348e32198306c77352f363c0b242fc1ae4f1310655170f392f",
+        "adapter_version": "foundation-adapter/1",
+        "environment_fingerprint": "0612ff206dfd0487f9bed5d8a39b1afaf0be3a03462588e0477859e430cfec88",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "FORMAL_PROOF",
+        "scope": {
+          "function": "add",
+          "input_domain": {
+            "x": "int"
+          },
+          "preconditions": null,
+          "postconditions": "lambda result, x: result == x + 1",
+          "verified_properties": [
+            "postconditions",
+            "modeled division safety"
+          ],
+          "assumptions": [
+            "exact builtin int/bool inputs",
+            "unshadowed builtins; pure sequential execution"
+          ],
+          "limitations": [
+            "no IEEE-754 semantics, external state, arbitrary exceptions or total resource guarantees"
+          ],
+          "solver_result": "unsat",
+          "detail": "Z3 proved 1 postcondition(s) for ALL inputs satisfying 0 precondition(s) (UNSAT)."
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 11
+        },
+        "resources": {
+          "elapsed_ms": 314,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 2147483648,
+          "peak_job_committed_bytes": 43720704,
+          "peak_sampled_rss_bytes": 66617344,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "708452d636d8ae3fa38e00fca0d1b5e08e34e6e75693d9f718a1ba0ed416e195"
+      }
+    ],
+    "gate": "PASS",
+    "seed": 11,
+    "stale": false,
+    "memory_budget_bytes": 2147483648,
+    "elapsed_ms": 430
+  },
+  "mutant": {
+    "schema_version": 2,
+    "run_id": "229e2a28bae24b809358a821162d5f00",
+    "context_fingerprint": "df345a641ed1d7338b6dd8399f9326817c2c176fef8d55a27ffbcdf4efaec666",
+    "input_sha256": {
+      "app.py": "e51389359879dc9f58a50b9cd96cd8b91987c5a1ddf755ced7af23a6ab34ac56",
+      "oracle.json": "cf39d3ca945bd6910af6bd49ec96ff6e637e38137c36d5a01296495b718ff5f9",
+      "registry.json": "314616fc8e7b9891e00ad4e4fa24f7cdff13f535ddefe6e3566717cbe21004cf",
+      "spec.json": "f3908cb575040606ae0b155cbead82d29e38a97ad563e87f9d1f022da75babba"
+    },
+    "environment": {
+      "python": "3.13.14",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "executable_sha256": "b70275ad94210fce7548761143be5e177769721045e287bb6c80aac3f928c65b",
+      "deps": {
+        "z3-solver": "5.5.0.0",
+        "hypothesis": "6.179.0",
+        "psutil": "7.2.2"
+      }
+    },
+    "rows": [
+      {
+        "schema_version": 2,
+        "run_id": "229e2a28bae24b809358a821162d5f00",
+        "obligation_id": "check",
+        "context_fingerprint": "df345a641ed1d7338b6dd8399f9326817c2c176fef8d55a27ffbcdf4efaec666",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.add",
+        "rule_version": 1,
+        "capability": "smt",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 8
+        },
+        "applicability_reason": "pilot",
+        "oracle_approved": true,
+        "rule_revision": "2e9a7bbe59b5795e333bfa71ef5c561e0da5ee6c95688bb985045cf4299fcba7",
+        "spec_sha256": "f3908cb575040606ae0b155cbead82d29e38a97ad563e87f9d1f022da75babba",
+        "oracle_sha256": "cf39d3ca945bd6910af6bd49ec96ff6e637e38137c36d5a01296495b718ff5f9",
+        "fixture_sha256": "e51389359879dc9f58a50b9cd96cd8b91987c5a1ddf755ced7af23a6ab34ac56",
+        "adapter_version": "foundation-adapter/1",
+        "environment_fingerprint": "0612ff206dfd0487f9bed5d8a39b1afaf0be3a03462588e0477859e430cfec88",
+        "execution": "COMPLETE",
+        "verdict": "VIOLATED",
+        "evidence_type": "FORMAL_COUNTEREXAMPLE",
+        "scope": {
+          "function": "add",
+          "input_domain": {
+            "x": "int"
+          },
+          "preconditions": null,
+          "postconditions": "lambda result, x: result == x + 1",
+          "verified_properties": [],
+          "assumptions": [
+            "exact builtin int/bool inputs",
+            "unshadowed builtins; pure sequential execution"
+          ],
+          "limitations": [
+            "no IEEE-754 semantics, external state, arbitrary exceptions or total resource guarantees"
+          ],
+          "solver_result": "sat",
+          "detail": "Z3 found counterexample violating postcondition: {'x': '0', 'result': '0'}"
+        },
+        "witness": {
+          "x": "0",
+          "result": "0"
+        },
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 12
+        },
+        "resources": {
+          "elapsed_ms": 389,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 2147483648,
+          "peak_job_committed_bytes": 44056576,
+          "peak_sampled_rss_bytes": 46985216,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "04527af2d1d66e9e067c68e350f1335e56c67bc35993442c873fabe3316847ff"
+      }
+    ],
+    "gate": "FAIL",
+    "seed": 12,
+    "stale": false,
+    "memory_budget_bytes": 2147483648,
+    "elapsed_ms": 489
+  },
+  "windows_job": {
+    "status": "COMPLETE",
+    "allocation_denied": true,
+    "allocation_attempt_bytes": 134217728,
+    "resources": {
+      "elapsed_ms": 228,
+      "job_limit_applied": true,
+      "committed_limit_bytes": 75497472,
+      "peak_job_committed_bytes": 150417408,
+      "peak_sampled_rss_bytes": 39108608,
+      "rss_available": true
+    }
+  }
+}
