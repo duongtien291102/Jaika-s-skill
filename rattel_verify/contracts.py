@@ -212,6 +212,121 @@ def _extract_forbids_from_decorator(call: ast.Call) -> list[str]:
     return forbids
 
 
+def is_trivial_truthy_lambda(node: ast.AST) -> bool:
+    if isinstance(node, ast.Lambda):
+        return isinstance(node.body, ast.Constant) and bool(node.body.value) is True
+    return False
+
+
+_is_trivial_truthy_lambda = is_trivial_truthy_lambda
+
+
+def is_trivial_predicate_ast(node: ast.AST) -> bool:
+    """Return True if an AST predicate is a constant, a constant-returning lambda, or a (lambda, msg) tuple."""
+    if (
+        isinstance(node, ast.Tuple)
+        and len(node.elts) == 2
+        and isinstance(node.elts[1], ast.Constant)
+        and isinstance(node.elts[1].value, str)
+    ):
+        node = node.elts[0]
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.Lambda):
+        return is_trivial_truthy_lambda(node) or isinstance(node.body, ast.Constant)
+    return False
+
+
+def _find_trivial_contract_predicates(
+    call: ast.Call,
+    fn_name: str,
+    filename: str,
+) -> list[dict[str, Any]]:
+    violations: list[dict[str, Any]] = []
+    for kw in call.keywords:
+        if kw.arg not in ("requires", "ensures"):
+            continue
+        entries: list[ast.AST]
+        if isinstance(kw.value, (ast.List, ast.Tuple)):
+            if (
+                len(kw.value.elts) == 2
+                and _is_trivial_truthy_lambda(kw.value.elts[0])
+                and isinstance(kw.value.elts[1], ast.Constant)
+                and isinstance(kw.value.elts[1].value, str)
+            ):
+                entries = [kw.value.elts[0]]
+            else:
+                entries = list(kw.value.elts)
+        else:
+            entries = [kw.value]
+
+        for entry in entries:
+            target = entry
+            if (
+                isinstance(entry, ast.Tuple)
+                and len(entry.elts) == 2
+                and isinstance(entry.elts[1], ast.Constant)
+                and isinstance(entry.elts[1].value, str)
+            ):
+                target = entry.elts[0]
+            if kw.arg == "ensures" and _is_trivial_truthy_lambda(target):
+                violations.append({
+                    "file": filename,
+                    "function": fn_name,
+                    "lineno": getattr(target, "lineno", call.lineno),
+                    "capability": "contract",
+                    "rule": "trivial_contract_predicate",
+                    "message": (
+                        f"Function '{fn_name}' has a trivial '{kw.arg}' predicate that always evaluates to True."
+                    ),
+                })
+    return violations
+
+
+_SKIP_DECORATOR_NAMES = frozenset({
+    "skip",
+    "unittest.skip",
+    "unittest.skipIf",
+    "unittest.skipUnless",
+    "pytest.mark.skip",
+    "pytest.mark.skipif",
+})
+
+
+def _scan_proof_integrity_warnings(tree: ast.AST, filename: str) -> list[dict[str, Any]]:
+    """Detect common test/proof bypass patterns without failing on normal defensive code."""
+    warnings: list[dict[str, Any]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            if isinstance(node.test, ast.Constant) and bool(node.test.value) is True:
+                warnings.append({
+                    "file": filename,
+                    "lineno": node.lineno,
+                    "rule": "trivial_assert",
+                    "message": "Found trivial 'assert True' (or constant truthy assert) that verifies nothing.",
+                })
+        elif isinstance(node, ast.ExceptHandler):
+            if node.type is None and len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+                warnings.append({
+                    "file": filename,
+                    "lineno": node.lineno,
+                    "rule": "bare_except_pass",
+                    "message": "Found bare 'except: pass' which silently swallows all errors.",
+                })
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for dec in node.decorator_list:
+                dec_node = dec.func if isinstance(dec, ast.Call) else dec
+                dotted = _dotted_name(dec_node)
+                if dotted in _SKIP_DECORATOR_NAMES:
+                    warnings.append({
+                        "file": filename,
+                        "lineno": dec.lineno,
+                        "rule": "skipped_test",
+                        "message": f"Symbol '{node.name}' is skipped via '@{dotted}'.",
+                    })
+    return warnings
+
+
 def _is_write_open_call(node: ast.Call) -> bool:
     name = _dotted_name(node.func)
     if name not in ("open", "builtins.open"):
@@ -337,9 +452,11 @@ def verify_source_contracts_ast(source: str, filename: str = "<snippet>") -> dic
                     "message": f"SyntaxError: {exc.msg}",
                 }
             ],
+            "integrity_warnings": [],
         }
 
     module_import_caps = _scan_module_level_imports(tree)
+    integrity_warnings = _scan_proof_integrity_warnings(tree, filename)
     functions: list[dict[str, Any]] = []
     all_violations: list[dict[str, Any]] = []
 
@@ -370,6 +487,8 @@ def verify_source_contracts_ast(source: str, filename: str = "<snippet>") -> dic
                 "rule": "empty_contract",
                 "message": f"Function '{node.name}' has an empty @contract() with no requires, ensures, or forbids.",
             })
+
+        fn_violations.extend(_find_trivial_contract_predicates(contract_call, node.name, filename))
 
         unknown_caps = sorted(set(forbids) - ALLOWED_FORBIDS)
         for cap in unknown_caps:
@@ -414,7 +533,7 @@ def verify_source_contracts_ast(source: str, filename: str = "<snippet>") -> dic
             elif cap in violated_caps:
                 proofs[cap] = "VIOLATION"
             else:
-                proofs[cap] = "PROVEN_ABSENT"
+                proofs[cap] = "NO_PATTERN_DETECTED"
 
         functions.append({
             "name": node.name,
@@ -434,6 +553,7 @@ def verify_source_contracts_ast(source: str, filename: str = "<snippet>") -> dic
         "passed": len(all_violations) == 0,
         "functions": functions,
         "violations": all_violations,
+        "integrity_warnings": integrity_warnings,
     }
 
 

@@ -81,8 +81,11 @@ class TestContractVerifyAuth(unittest.TestCase):
                     # 6. Valid Bearer + matching hash -> 200
                     code, body = _call(payload, auth="Bearer secret-tok-1234567890")
                     self.assertEqual(code, 200)
-                    self.assertTrue(body["passed"])
+                    self.assertFalse(body["passed"])
+                    self.assertEqual(body["quality_gate"], "INCOMPLETE")
                     self.assertTrue(body["spec_hash_matched"])
+                    self.assertEqual(body["spec_evaluation"]["status"], "NO_SPEC_OBLIGATIONS")
+                    self.assertEqual(body["spec_evaluation"]["evaluated_count"], 0)
             finally:
                 server.shutdown()
                 server.server_close()

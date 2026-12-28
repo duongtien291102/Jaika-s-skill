@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import tempfile
+from unittest.mock import patch
 import threading
 import unittest
 import urllib.error
@@ -60,7 +61,7 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
         self.assertFalse(is_sensitive_path("src/pricing.py"))
 
     def test_history_save_list_and_deduplication(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             hist_dir = Path(tmp)
             report = {
                 "project": "demo",
@@ -81,7 +82,7 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
             self.assertIn(normalize_finding_id("app.py", "kiểm tra số dư âm"), seen)
 
     def test_project_inspect_discovers_node_and_excludes_sensitive(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             (root / "package.json").write_text(
                 json.dumps({"scripts": {"test": "node --test sample.test.cjs"}}),
@@ -101,7 +102,7 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
             self.assertTrue(any(i["kind"] == "pass" and "test" in i["title"] for i in report["items"]))
 
     def test_server_security_headers_and_new_endpoints(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             (root / "app.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
             server = create_server(host="127.0.0.1", port=0, workspace_root=root)
@@ -122,14 +123,15 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
                 )
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     res = json.loads(resp.read().decode("utf-8"))
-                    self.assertTrue(res["passed"])
+                    self.assertFalse(res["passed"])
+                    self.assertEqual(res["quality_gate"], "INCOMPLETE")
                     self.assertEqual(res["source_files"], 1)
             finally:
                 server.shutdown()
                 server.server_close()
 
     def test_node_runner_resolution_and_env_allowlist(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             cmd = _resolve_node_test_cmd(root, 'node --test "test/**/*.test.ts"')
             self.assertEqual(cmd, ["node", "--test", "test/**/*.test.ts"])
@@ -168,7 +170,7 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
     def test_security_guards_csrf_origin_body_folder_and_cooldown(self) -> None:
         import rattel_verify.server as srv
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             server = create_server(host="127.0.0.1", port=0, workspace_root=Path(tmp))
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -250,7 +252,7 @@ class TestHarvestedRattelFeatures(unittest.TestCase):
                 server.server_close()
 
     def test_python_unittest_discover_without_tests_init_py(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             (root / "src").mkdir()
             (root / "tests").mkdir()

@@ -43,7 +43,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     if total_violations:
         print(f"\nRattle AST Check FAILED: {total_violations} violation(s) across {len(files)} file(s).")
         return 1
-    print(f"Rattle AST Check PASS: 0 violations across {len(files)} file(s).")
+    print(f"Rattle AST Check: 0 matched violations across {len(files)} file(s).")
     return 0
 
 
@@ -83,9 +83,10 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     from .project_runner import inspect_project
 
     report = inspect_project(
-        args.folder,
+        args.folder, profile=args.profile, trusted_replay=args.trusted_replay,
+        budget=json.loads(args.budget) if args.budget else None,
         run_tests=not args.no_tests,
-        run_fuzz=bool(args.fuzz),
+        **({"run_fuzz": args.fuzz} if args.fuzz is not None else {}),
         fuzz_cases=int(args.fuzz_cases),
         fuzz_seed=int(args.fuzz_seed),
         persist_history=not args.no_history,
@@ -94,19 +95,23 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         print(
-            f"Project: {report['project']} | {'PASS' if report['passed'] else 'FAIL'} | "
-            f"{report['source_files']} files | {len(report['excluded_sensitive'])} sensitive excluded | "
+            f"Project: {report['project']} | {report['quality_gate']} | "
+            f"Tests: {report['test_status']} | Z3: {report['smt']['status']} | {report['source_files']} files | {len(report['excluded_sensitive'])} sensitive excluded | "
             f"{report['total_violations']} contract violations | {report['elapsed_ms']} ms"
         )
         for item in report["items"]:
             print(f"  [{item['kind'].upper()}] {item['title']} — {item['detail'].splitlines()[0][:140]}")
-    return 0 if report["passed"] else 1
+    return {"PASS":0, "FAIL":1, "INCOMPLETE":2}[report["quality_gate"]]
 
 
 def _cmd_fuzz(args: argparse.Namespace) -> int:
     import json
     from .fuzzer import fuzz_project
 
+    from .trust import trusted_project
+    if not trusted_project(args.folder):
+        print("INCOMPLETE: untrusted project", file=sys.stderr)
+        return 2
     report = fuzz_project(args.folder, max_cases=int(args.cases), seed=int(args.seed))
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -135,8 +140,8 @@ def _cmd_history(args: argparse.Namespace) -> int:
         print("No saved reports under ~/.rattel/results yet.")
         return 0
     for row in rows:
-        status = "PASS" if row["passed"] else "FAIL"
-        print(f"  {row['id']} | {status} | {row['project']} | files={row['source_files']} | viol={row['total_violations']}")
+        status = row.get("quality_gate") or "LEGACY_UNVERIFIED"
+        print(f"  {row['id']} | {status} | Tests: {row.get('test_status')} | Z3: {row.get('proof_status')} | {row['project']} | files={row['source_files']} | viol={row['total_violations']}")
     return 0
 
 
@@ -164,10 +169,13 @@ def main(argv: list[str] | None = None) -> int:
     p_inspect = sub.add_parser("inspect", help="Quét dự án đa ngôn ngữ (Node/Go/Rust/Python/.NET), che secret và chạy test.")
     p_inspect.add_argument("folder", nargs="?", default=".")
     p_inspect.add_argument("--no-tests", action="store_true")
-    p_inspect.add_argument("--fuzz", action="store_true", help="Tự sinh case biên/ngẫu nhiên 0-token cho hàm Python thuần.")
+    p_inspect.add_argument("--fuzz", action=argparse.BooleanOptionalAction, default=None, help="Tự sinh case biên/ngẫu nhiên 0-token cho hàm Python thuần.")
     p_inspect.add_argument("--fuzz-cases", type=int, default=25)
     p_inspect.add_argument("--fuzz-seed", type=int, default=42)
     p_inspect.add_argument("--no-history", action="store_true")
+    p_inspect.add_argument("--profile", choices=["QUICK","STANDARD","DEEP","CUSTOM"], default="STANDARD")
+    p_inspect.add_argument("--budget", help="JSON budget for CUSTOM")
+    p_inspect.add_argument("--trusted-replay", action="store_true", help="Replay witnesses from trusted function bodies")
     p_inspect.add_argument("--json", action="store_true")
     p_inspect.set_defaults(func=_cmd_inspect)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import subprocess
+from . import governor
 import sys
 import time
 from pathlib import Path
@@ -229,11 +230,11 @@ sys.path.insert(0, str(root))
 _BLOCKED_PREFIXES = ("socket.", "subprocess.", "os.system", "os.popen", "os.remove", "os.unlink", "os.rmdir")
 def _fuzz_audit(event, args):
     if event.startswith(_BLOCKED_PREFIXES):
-        raise PermissionError(f"Fuzzer sandbox blocked {event}")
+        raise PermissionError(f"Fuzzer audit hook blocked {event}")
     if event == "open" and len(args) >= 2:
         mode = str(args[1] or "r")
         if any(ch in mode for ch in ("w", "a", "x", "+")):
-            raise PermissionError(f"Fuzzer sandbox blocked write open({mode!r})")
+            raise PermissionError(f"Fuzzer audit hook blocked write open({mode!r})")
 
 sys.addaudithook(_fuzz_audit)
 
@@ -426,16 +427,19 @@ def fuzz_project(
     timeout_s: int = 15,
     files: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Run zero-token property/edge-case fuzzing on pure typed Python functions in a sandboxed subprocess."""
+    """Run zero-token property/edge-case fuzzing on pure typed Python functions in a local subprocess for trusted projects."""
     start = time.perf_counter()
     root = Path(folder).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Directory not found: {root}")
 
+    from .trust import require_trust
+    require_trust(root)
     targets = discover_fuzz_targets(root, files=files)
     if not targets:
         return {
-            "passed": True,
+            "passed": False,
+            "status": "INCOMPLETE",
             "seed": seed,
             "max_cases_per_function": max_cases,
             "targets_discovered": 0,
@@ -456,7 +460,7 @@ def fuzz_project(
     })
 
     try:
-        proc = subprocess.run(
+        proc = governor.run(
             [sys.executable, "-c", _WORKER_SCRIPT],
             input=stdin_payload,
             cwd=str(root),
@@ -526,7 +530,7 @@ def fuzz_project(
 
     failures = parsed.get("failures") or []
     return {
-        "passed": len(failures) == 0,
+        "passed": not failures and parsed.get("passed_cases", 0) > 0 and parsed.get("targets_tested") == len(targets),
         "seed": seed,
         "max_cases_per_function": max_cases,
         "targets_discovered": len(targets),
@@ -554,7 +558,7 @@ def fuzz_to_inspect_items(fuzz_report: dict[str, Any]) -> list[dict[str, Any]]:
                 "title": f"Fuzz {f.get('file')}:{f.get('function')}() [{f.get('exception')}]",
                 "detail": f"Repro input: ({inputs_str})\n{f.get('message')}",
             })
-    elif fuzz_report.get("targets_tested", 0) > 0:
+    elif fuzz_report.get("passed"):
         items.append({
             "kind": "pass",
             "scope": "fuzz",

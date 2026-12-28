@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import hmac
 import json
 import os
+import platform
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
 import threading
 import time
 import uuid
+from dataclasses import asdict
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +28,37 @@ from .contracts import (
     contract,
     verify_source_contracts_ast,
 )
+from .smt_prover import is_z3_available, prove_source_smt, z3_version, proof_summary
+
+
+@functools.lru_cache(maxsize=1)
+def _probe_runtime() -> dict[str, Any]:
+    """Auto-negotiate local runtime tool versions once per server process."""
+    def _ver(cmd: list[str]) -> str | None:
+        if not shutil.which(cmd[0]):
+            return None
+        try:
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.STDOUT, timeout=3)
+            return out.strip().splitlines()[0][:80] if out.strip() else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    node_ver = _ver(["node", "--version"])
+    git_ver = _ver(["git", "--version"])
+    z3_ok = is_z3_available()
+    features = ["ast_contracts", "proof_integrity", "anti_trivial_pass", "auto_fuzz", "sse_stream"]
+    if z3_ok:
+        features.append("smt_z3")
+    return {
+        "python_version": platform.python_version(),
+        "z3_available": z3_ok,
+        "z3_version": z3_version(),
+        "node_available": node_ver is not None,
+        "node_version": node_ver,
+        "git_available": git_ver is not None,
+        "git_version": git_ver,
+        "features": features,
+    }
 
 PRESETS: list[dict[str, str]] = [
     {
@@ -302,7 +337,7 @@ def _validate_folder(path_str: str) -> Path:
 
 
 def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) -> type[BaseHTTPRequestHandler]:
-    from .history import list_reports
+    from .history import diff_path, list_reports, report_items
     from .project_runner import inspect_project
 
     max_body_bytes = 256 * 1024
@@ -375,6 +410,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     "service": "rattel_be",
                     "version": "0.2.0",
                     "capabilities": sorted(ALLOWED_FORBIDS),
+                    "runtime": _probe_runtime(),
                 })
                 return
             if self.path == "/api/presets":
@@ -382,6 +418,28 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 return
             if self.path == "/api/history":
                 self._send_json(200, {"history": list_reports(limit=25)})
+                return
+            if self.path.startswith("/api/history/"):
+                pair = re.fullmatch(r"/api/history/([0-9]{1,20})/diff/([0-9]{1,20})", self.path)
+                if pair:
+                    path = diff_path(*pair.groups())
+                    try:
+                        diff = None if path.is_symlink() else json.loads(path.read_text(encoding="utf-8"))
+                    except FileNotFoundError:
+                        diff = None
+                    except (OSError, ValueError):
+                        self._send_json(500, {"error": "Could not read diff"})
+                        return
+                    self._send_json(200, {"diff": diff})
+                    return
+                try:
+                    items = report_items(self.path.removeprefix("/api/history/"))
+                except FileNotFoundError:
+                    self._send_json(404, {"error": "Report not found"})
+                except (OSError, ValueError):
+                    self._send_json(500, {"error": "Could not read report"})
+                else:
+                    self._send_json(200, {"items": items})
                 return
             if self.path == "/api/jobs":
                 now_mono = time.monotonic()
@@ -413,8 +471,10 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 ANSI_RE,
                 _build_safe_env,
                 _detect_test_plans,
+                compute_coverage_summary, collect_proofs,
                 inventory_project,
             )
+            from .test_runner_adapter import parse_runner_output
             from .security import mask_secrets
 
             job_id = uuid.uuid4().hex[:12]
@@ -468,10 +528,14 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
             items: list[dict[str, Any]] = []
             total_contract_fns = 0
             total_violations = 0
+            total_integrity_warnings = 0
+            proof_functions = []
             rc_final = 0
 
             try:
                 files, manifests, excluded = inventory_project(target)
+                from .evidence import snapshot
+                initial_snapshot = snapshot(target,files+manifests)
                 plans = _detect_test_plans(target, files, manifests) if run_tests else []
                 first_cmd = plans[0]["cmd"] if plans else []
                 if not _send_event(
@@ -495,6 +559,8 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     source = (target / rel).read_text(encoding="utf-8", errors="replace")
                     res = verify_source_contracts_ast(source, filename=rel)
                     total_contract_fns += len(res["functions"])
+                    if res["functions"]:
+                        collect_proofs(source, rel, proof_functions, items)
                     for v in res["violations"]:
                         total_violations += 1
                         item = {
@@ -506,7 +572,22 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         }
                         items.append(item)
                         _send_event("log", {"line": f"FAIL {item['title']}: {item['detail']}", "source": "ast"})
+                    for w in res.get("integrity_warnings", []):
+                        total_integrity_warnings += 1
+                        w_item = {
+                            "kind": "warn",
+                            "scope": "integrity",
+                            "file": rel,
+                            "title": f"{rel}:L{w['lineno']} [{w['rule']}]",
+                            "detail": w["message"],
+                        }
+                        items.append(w_item)
+                        _send_event("log", {"line": f"WARN {w_item['title']}: {w_item['detail']}", "source": "ast"})
 
+                from .trust import trusted_project
+                if not trusted_project(target) and (run_tests or run_fuzz):
+                    items.append(dict(kind="skip", scope="command", file="", title="Project execution", detail="Untrusted project"))
+                    run_tests = run_fuzz = False
                 if run_tests and not job_entry["cancelled"] and not disconnected.is_set():
                     if not plans:
                         items.append({
@@ -602,7 +683,14 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                             rc = proc.returncode if proc.returncode is not None else -1
                             if rc != 0:
                                 rc_final = rc
-                            tail = "\n".join(log_lines)[-6000:].strip()
+                            full_log = "\n".join(log_lines)
+                            tail = full_log[-6000:].strip()
+                            runner_id = plan.get("runner")
+                            test_result = (
+                                asdict(parse_runner_output(str(runner_id), full_log, "", rc))
+                                if runner_id
+                                else None
+                            )
                             if job_entry["cancelled"]:
                                 kind = "skip"
                                 prefix = "Cancelled by user.\n"
@@ -612,12 +700,15 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                             else:
                                 kind = "pass" if rc == 0 else "fail"
                                 prefix = ""
+                            if kind == "pass" and test_result and test_result["parsed_ok"] and test_result["total"] <= test_result["skipped"]:
+                                kind = "skip"
                             items.append({
                                 "kind": kind,
                                 "scope": "command",
                                 "title": plan["name"],
                                 "file": "",
                                 "detail": prefix + f"exit={rc}\n{tail}".strip(),
+                                "test_result": test_result,
                             })
 
                 fuzz_report: dict[str, Any] | None = None
@@ -633,11 +724,21 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
 
                 elapsed_ms = round((time.monotonic() - start_mono) * 1000, 2)
                 has_fail = any(i["kind"] == "fail" for i in items)
+                passed = (not has_fail) and (not job_entry["cancelled"]) and (not job_entry["timed_out"])
+                cov = compute_coverage_summary(
+                    passed=passed,
+                    items=items,
+                    total_contract_fns=total_contract_fns,
+                    total_integrity_warnings=total_integrity_warnings,
+                    run_tests=run_tests,
+                    fuzz_report=fuzz_report,
+                )
                 report: dict[str, Any] = {
                     "project": target.name,
                     "root": str(target),
                     "date": datetime.now(timezone.utc).isoformat(),
-                    "passed": (not has_fail) and (not job_entry["cancelled"]) and (not job_entry["timed_out"]),
+                    "passed": passed,
+                    **cov,
                     "cancelled": bool(job_entry["cancelled"]),
                     "timed_out": bool(job_entry["timed_out"]),
                     "source_files": len(files),
@@ -648,6 +749,14 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     "elapsed_ms": elapsed_ms,
                     "items": items,
                 }
+                from .evidence import apply_gate, identity, snapshot
+                kinds = [item["kind"] for item in items if item["scope"] == "command"]
+                report["test_status"] = "FAIL" if "fail" in kinds else ("PASS" if kinds and all(k=="pass" for k in kinds) else "INCOMPLETE")
+                report["smt"] = dict(**proof_summary(proof_functions, available=is_z3_available()), functions=proof_functions)
+                if snapshot(target,files+manifests) != initial_snapshot:
+                    report["incomplete_reason"] = "SOURCE_CHANGED_DURING_RUN"
+                apply_gate(report)
+                report["evidence"] = identity(target, initial_snapshot, proof_functions, {"transport":"sse","run_tests":run_tests,"run_fuzz":run_fuzz})
                 if fuzz_report is not None:
                     report["fuzz"] = fuzz_report
                 report_path = ""
@@ -659,7 +768,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     except OSError:
                         pass
 
-                final_rc = -1 if job_entry["cancelled"] else (-2 if job_entry["timed_out"] else rc_final)
+                final_rc = -1 if job_entry["cancelled"] else (-2 if job_entry["timed_out"] else (0 if report["passed"] else rc_final or 2))
                 _send_event(
                     "done",
                     {
@@ -743,6 +852,12 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 except (OSError, json.JSONDecodeError) as exc:
                     self._send_json(400, {"error": f"Invalid spec file: {exc}"})
                     return
+                clause_names = ("requires", "ensures", "invariants")
+                if not isinstance(raw_spec, dict) or any(
+                    not isinstance(raw_spec.get(name, []), list) for name in clause_names
+                ):
+                    self._send_json(400, {"error": "Invalid spec: expected an object with arrays of obligations"})
+                    return
                 current_hash = _compute_spec_canonical_hash(raw_spec)
                 if not hmac.compare_digest(current_hash, sent_hash):
                     self._send_json(
@@ -753,15 +868,34 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 run_tests = bool(data.get("run_tests", True))
                 run_fuzz = bool(data.get("run_fuzz", False))
                 persist = bool(data.get("persist_history", True))
-                inspect_rep = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=persist)
+                inspect_rep = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=False)
+                inspect_rep["spec_hash"] = current_hash
+                counts = {name: len(raw_spec.get(name, [])) for name in clause_names}
+                obligations = [name for name, count in counts.items() if count]
+                inspect_rep["spec_evaluation"] = {
+                    "status": "SPEC_OBLIGATIONS_NOT_EVALUATED" if obligations else "NO_SPEC_OBLIGATIONS",
+                    "declared_counts": counts,
+                    "evaluated_count": 0,
+                }
+                if obligations:
+                    from .evidence import apply_gate
+                    inspect_rep.setdefault("incomplete_reason", "SPEC_OBLIGATIONS_NOT_EVALUATED")
+                    inspect_rep["items"].append(dict(scope="contract", kind="skip", file=str(spec_path.name),
+                                                     title="Haness spec", detail="Not evaluated: " + ", ".join(obligations)))
+                    apply_gate(inspect_rep)
                 report_path = ""
-                if inspect_rep.get("history_id"):
-                    report_path = str(Path.home() / ".rattel" / "results" / f"{inspect_rep['history_id']}.json")
+                if persist:
+                    from .history import save_report
+                    saved_report = save_report(inspect_rep)
+                    inspect_rep["history_id"] = saved_report.stem
+                    report_path = str(saved_report)
                 self._send_json(
                     200,
                     {
-                        "passed": bool(inspect_rep.get("passed")),
+                        "quality_gate": inspect_rep["quality_gate"],
+                        "passed": inspect_rep["quality_gate"] == "PASS",
                         "spec_hash_matched": True,
+                        "spec_evaluation": inspect_rep["spec_evaluation"],
                         "task_id": task_id,
                         "spec_hash": current_hash,
                         "contract_results": [
@@ -788,12 +922,22 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 start = time.perf_counter()
                 source = str(data.get("source") or "")
                 preset_id = str(data.get("preset_id") or "")
-                report = verify_source_contracts_ast(source, filename=f"{preset_id or 'snippet'}.py")
-                runtime_checks = _run_preset_runtime_checks(preset_id) if preset_id else []
+                filename = f"{preset_id or 'snippet'}.py"
+                report = verify_source_contracts_ast(source, filename=filename)
+                matches_preset = any(p["id"] == preset_id and p["source"] == source for p in PRESETS)
+                runtime_checks = _run_preset_runtime_checks(preset_id) if matches_preset else []
+                smt_report = prove_source_smt(source, filename=filename)
                 all_runtime_ok = all(c["passed"] for c in runtime_checks) if runtime_checks else True
+                smt_report.update(proof_summary(smt_report["functions"], available=smt_report["available"],
+                                                error=bool(smt_report.get("error"))))
+                checks_passed = report["passed"] and all_runtime_ok
+                report["checks_passed"] = checks_passed
+                report["test_status"] = ("PASS" if all_runtime_ok else "FAIL") if runtime_checks else "NOT_RUN"
+                smt_ok = smt_report["status"] == "PROVEN_ALL_X"
                 elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
                 report["runtime_checks"] = runtime_checks
-                report["passed"] = bool(report["passed"] and all_runtime_ok)
+                report["smt"] = smt_report
+                report["passed"] = bool(report["passed"] and all_runtime_ok and smt_ok)
                 report["elapsed_ms"] = elapsed_ms
                 self._send_json(200, report)
                 return
@@ -840,7 +984,11 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 run_tests = bool(data.get("run_tests", True))
                 run_fuzz = bool(data.get("run_fuzz", False))
                 persist = bool(data.get("persist_history", True))
-                result = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=persist)
+                profile = data.get("profile","STANDARD")
+                if profile not in ("QUICK","STANDARD","DEEP","CUSTOM"):
+                    self._send_json(400, {"error":"invalid profile"})
+                    return
+                result = inspect_project(target, profile=profile, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=persist)
                 self._send_json(200, result)
                 return
 
@@ -868,6 +1016,10 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     target = _validate_folder(folder_raw) if folder_raw else workspace_root
                 except (FileNotFoundError, PermissionError, ValueError, OSError) as exc:
                     self._send_json(400, {"error": str(exc)})
+                    return
+                from .trust import trusted_project
+                if not trusted_project(target):
+                    self._send_json(403, {"error":"Untrusted project", "quality_gate":"INCOMPLETE", "passed":False})
                     return
                 max_cases = int(data.get("cases", 25))
                 seed = int(data.get("seed", 42))

@@ -7,7 +7,12 @@ name = "rattel-verify"
 version = "0.1.0"
 description = "Rattle-inspired Python contract & Negative-Space static AST verifier with HTTP API server."
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["psutil>=5.9"]
+
+
+[project.optional-dependencies]
+smt = ["z3-solver>=4.13,<6"]
+deep = ["hypothesis>=6", "z3-solver>=4.13,<6"]
 
 [project.scripts]
 rattel-verify = "rattel_verify.cli:main"

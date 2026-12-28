@@ -98,8 +98,8 @@ class TestRattleContracts(unittest.TestCase):
         self.assertTrue(report["passed"])
         self.assertEqual(len(report["functions"]), 3)
         for fn in report["functions"]:
-            self.assertEqual(fn["capability_proofs"]["network"], "PROVEN_ABSENT")
-            self.assertEqual(fn["capability_proofs"]["filesystem_write"], "PROVEN_ABSENT")
+            self.assertEqual(fn["capability_proofs"]["network"], "NO_PATTERN_DETECTED")
+            self.assertEqual(fn["capability_proofs"]["filesystem_write"], "NO_PATTERN_DETECTED")
 
     def test_contract_regression_detects_stripped_decorator(self) -> None:
         old_src = "@contract(requires=[lambda x: x > 0])\ndef f(x):\n    return x\n"
@@ -146,7 +146,8 @@ class TestRattleContracts(unittest.TestCase):
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 verified = json.loads(resp.read().decode("utf-8"))
-                self.assertTrue(verified["passed"])
+                self.assertTrue(verified["checks_passed"])
+                self.assertEqual(verified["passed"], verified["smt"]["status"] == "PROVEN_ALL_X")
                 self.assertGreaterEqual(len(verified["runtime_checks"]), 1)
 
             scan_req = urllib.request.Request(

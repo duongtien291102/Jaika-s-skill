@@ -1,0 +1,16 @@
+name: Rattel verification
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        package: [".", ".[smt]"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "${{ matrix.package }}"
+      - run: python -c "from rattel_verify.smt_prover import is_z3_available; assert is_z3_available() == ('${{ matrix.package }}' == '.[smt]')"
+      - run: python -m unittest discover -s tests

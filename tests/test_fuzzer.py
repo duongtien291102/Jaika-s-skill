@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from unittest.mock import patch
 import threading
 import unittest
 import urllib.request
@@ -16,7 +17,7 @@ from rattel_verify.server import create_server
 
 class TestRattelFuzzer(unittest.TestCase):
     def test_fuzz_passes_safe_pure_function(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": td}):
             root = Path(td)
             (root / "math_ops.py").write_text(
                 "def safe_add(a: int, b: int) -> int:\n"
@@ -30,7 +31,7 @@ class TestRattelFuzzer(unittest.TestCase):
             self.assertEqual(rep["failures"], [])
 
     def test_fuzz_catches_zero_division_bug(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": td}):
             root = Path(td)
             (root / "buggy.py").write_text(
                 "def unsafe_div(a: int, b: int) -> float:\n"
@@ -44,7 +45,7 @@ class TestRattelFuzzer(unittest.TestCase):
             self.assertEqual(rep["failures"][0]["inputs"]["b"], "0")
 
     def test_fuzz_respects_contract_precondition_and_catches_broken_postcondition(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": td}):
             root = Path(td)
             repo_root = Path(__file__).resolve().parents[1]
             (root / "wallet.py").write_text(
@@ -65,7 +66,7 @@ class TestRattelFuzzer(unittest.TestCase):
             self.assertEqual(rep["failures"][0]["kind"], "contract_violation")
 
     def test_discover_skips_unsafe_side_effect_files(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": td}):
             root = Path(td)
             (root / "side_effect.py").write_text(
                 "import subprocess\n"
@@ -77,7 +78,7 @@ class TestRattelFuzzer(unittest.TestCase):
             self.assertEqual(targets, [])
 
     def test_inspect_project_with_run_fuzz_and_api_endpoint(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": td}):
             root = Path(td)
             (root / "calc.py").write_text(
                 "def clamp(x: int, lo: int, hi: int) -> int:\n"
@@ -87,7 +88,7 @@ class TestRattelFuzzer(unittest.TestCase):
                 encoding="utf-8",
             )
             rep = inspect_project(root, run_tests=False, run_fuzz=True, persist_history=False)
-            self.assertTrue(rep["passed"])
+            self.assertFalse(rep["passed"])
             self.assertIn("fuzz", rep)
             self.assertTrue(any(i["scope"] == "fuzz" and i["kind"] == "pass" for i in rep["items"]))
 

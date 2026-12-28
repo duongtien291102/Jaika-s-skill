@@ -2,6 +2,7 @@ import http.client
 import json
 import sys
 import tempfile
+from unittest.mock import patch
 import threading
 import time
 import unittest
@@ -34,7 +35,7 @@ def _parse_sse_events(raw_text: str) -> list[tuple[str, dict]]:
 
 class TestRattleSSEAndCancel(unittest.TestCase):
     def test_stream_csrf_and_cancel_unknown_job(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             server = create_server(host="127.0.0.1", port=0, workspace_root=Path(tmp))
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -79,7 +80,7 @@ class TestRattleSSEAndCancel(unittest.TestCase):
                 server.server_close()
 
     def test_stream_project_inspect_emits_started_log_done(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             (root / "package.json").write_text(
                 json.dumps({"scripts": {"test": "node --test ok.test.cjs"}}),
@@ -126,7 +127,7 @@ class TestRattleSSEAndCancel(unittest.TestCase):
                 server.server_close()
 
     def test_stream_cancel_mid_run(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             (root / "package.json").write_text(
                 json.dumps({"scripts": {"test": "node --test slow.test.cjs"}}),
@@ -202,7 +203,7 @@ class TestRattleSSEAndCancel(unittest.TestCase):
             def poll(self) -> int:
                 return 0
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             server = create_server(host="127.0.0.1", port=0, workspace_root=Path(tmp))
             port = server.server_address[1]
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -238,7 +239,7 @@ class TestRattleSSEAndCancel(unittest.TestCase):
     def test_stream_watchdog_timeout_kills_process(self) -> None:
         import rattel_verify.server as srv
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"RATTEL_TRUSTED_PROJECT": tmp}):
             root = Path(tmp)
             (root / "package.json").write_text(
                 json.dumps({"scripts": {"test": "node --test hang.test.cjs"}}),
