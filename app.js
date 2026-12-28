@@ -594,3 +594,67 @@ for (const chip of document.querySelectorAll(".chip-btn")) {
 
 renderSimulation(OFFLINE_SIMULATIONS.normal_fix);
 checkConnection();
+
+// The one-command launcher serves the sample workflow alongside this dashboard.
+async function connectDiscountWorkflow() {
+  const panel = document.getElementById("discount-workflow");
+  const start = document.getElementById("workflow-start");
+  const mode = document.getElementById("workflow-mode");
+  const error = document.getElementById("workflow-error");
+  let state;
+
+  function render() {
+    panel.hidden = false;
+    const live = mode.value === "live";
+    const running = state.status === "running";
+    const codex = mode.value === "codex";
+    start.disabled = running || (live && !state.live_available) || (codex && !state.codex_available);
+    mode.disabled = running;
+    document.getElementById("workflow-note").textContent = live
+      ? (state.live_available ? "Gemini nhận mã mẫu và log FAIL để sửa trên bản sao mới. Lượt chạy dùng quota API." : "Đặt GEMINI_API_KEY trong môi trường rồi khởi động lại start-demo.ps1 để chạy AI thật.")
+      : codex ? (state.codex_available ? "Codex nhận mã mẫu và log FAIL qua phiên đăng nhập CLI." : "Cần cài Codex CLI và chạy codex login.")
+      : "Mỗi lượt chạy trên một bản sao mới. Rattel thực thi cả hai lượt test.";
+    const status = { idle: "Sẵn sàng", running: "Đang chạy", passed: "PASS", failed: "FAIL" };
+    document.getElementById("workflow-status").textContent =
+      ({live: "Gemini", codex: "Codex", demo: "Demo"}[state.mode] || "Demo") + " · " + status[state.status] + " · " + state.steps.length + "/8";
+    const steps = state.steps.map(step => {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = step.title;
+      item.append(title, document.createTextNode(" · " + step.detail));
+      return item;
+    });
+    document.getElementById("workflow-steps").replaceChildren(...steps);
+    error.textContent = state.error || "";
+  }
+
+  async function refresh() {
+    const response = await fetch("/workflow", { cache: "no-store" });
+    if (!response.ok) throw new Error("Không tải được tiến trình.");
+    state = await response.json();
+    render();
+    if (state.status === "running") setTimeout(() => refresh().catch(showError), 400);
+  }
+  function showError(err) {
+    mode.disabled = false;
+    start.disabled = false;
+    error.textContent = err.message;
+  }
+  try {
+    await refresh();
+  } catch {
+    return; // Standalone static deployments have no sample launcher.
+  }
+  mode.addEventListener("change", render);
+  start.addEventListener("click", async () => {
+    start.disabled = true;
+    try {
+      const res = await fetch("/workflow/" + mode.value, { method: "POST", headers: { "X-Requested-With": "fetch" } });
+      if (!res.ok) throw new Error((await res.json()).error || "Không khởi động được lượt chạy.");
+      await refresh();
+    } catch (err) {
+      showError(err);
+    }
+  });
+}
+connectDiscountWorkflow();

@@ -31,6 +31,26 @@
   </header>
 
   <main class="container main-content">
+    <section class="panel" id="discount-workflow" hidden>
+      <div class="panel-header">
+        <h2>Kiểm tra và sửa lỗi giảm giá</h2>
+        <strong id="workflow-status" aria-live="polite"></strong>
+      </div>
+      <div class="task-actions">
+        <label>Chế độ
+          <select id="workflow-mode">
+            <option value="demo">Demo · bản sửa mẫu</option>
+            <option value="codex">AI thật · Codex CLI</option>
+            <option value="live">AI thật · Gemini API</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-primary" id="workflow-start">Chạy 8 bước</button>
+        <a href="http://127.0.0.1:5174">Lịch sử Rattel</a>
+      </div>
+      <p id="workflow-note" class="panel-note"></p>
+      <ol id="workflow-steps"></ol>
+      <p id="workflow-error" role="alert"></p>
+    </section>
     <section class="panel workspace-bar" aria-label="Chọn thư mục source code">
       <div class="workspace-bar-inner">
         <div class="workspace-bar-info">
@@ -199,6 +219,7 @@
     <p>Jaika-s-skill · Nhánh <code>haness_fe</code> · Kết nối API nhánh <code>haness_be</code> tại <code>127.0.0.1:8766</code>.</p>
   </footer>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
+
