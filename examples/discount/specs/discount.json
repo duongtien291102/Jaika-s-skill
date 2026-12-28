@@ -1,0 +1,9 @@
+{
+  "task_id": "discount",
+  "workspace_root": ".",
+  "allowed_paths": ["demo_pricing.py"],
+  "test_files": ["tests/**"],
+  "forbidden_files": ["specs/**", ".env"],
+  "requires": [{"target": "safe_discount", "expr": "price >= 0 and 0 <= pct <= 100"}],
+  "ensures": [{"target": "safe_discount", "expr": "0 <= result <= price"}]
+}

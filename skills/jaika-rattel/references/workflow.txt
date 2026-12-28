@@ -1,0 +1,16 @@
+Từ đặc tả đến chương trình nhanh có chứng minh
+
+1. Chốt điều kiện cần bảo đảm. Xét cả chương trình bỏ qua lỗi I/O. Ghi rõ thứ tự, thuật toán, cách bố trí dữ liệu và sai số được phép.
+2. Chạy, test và đo trước khi chứng minh. Dùng một rattle_binary riêng với proved = False, o3 = True, whole_program = True. So với một triển khai độc lập và kiểm tra từng hợp đồng bên trong. Bản đo này bỏ kiểm tra chỉ số và tràn số.
+3. Viết bản đơn giản bám sát đặc tả. Dùng nó làm đối chứng. Giữ nguyên hợp đồng ở bản nhanh và mô tả ý nghĩa đầu ra của từng giai đoạn.
+4. Tách lựa chọn heuristic khỏi chứng minh. Kiểm tra kết quả qua hàm có requires phù hợp hoặc quay về đường chậm khi dự đoán sai. Model chỉ giữ dữ liệu cần cho đặc tả.
+5. Viết bổ đề AnTT độc lập với tên goal. Đặt bổ đề dùng lại trong lemmas/.
+6. Chia hàm nhỏ, đặt tên các mệnh đề và vòng lặp. Gom thao tác SIMD và truy cập rộng vào một crate. Dùng return ở các nhánh match lớn.
+7. Giữ thời gian kiểm tra ngắn. Tách crate khoảng một nghìn dòng, tách lời giải dài thành bổ đề và dùng unfoldable cho định nghĩa lớn.
+8. Đo lần lượt thuật toán và bố trí dữ liệu, cấp phát, nhánh, SIMD, luồng, assembly. Chỉ giữ thay đổi có tác dụng vượt nhiễu đo.
+9. Đọc ghi chú O3 và mã máy. Tách vòng lặp nóng. Kiểm tra thao tác SIMD nào thực ra chạy theo từng lane.
+10. Với số thực, tính ngân sách sai số trước. Test giá trị cực biên, chứng minh sai số từng phép toán và cho phép khoảng chồng lấn ở ranh giới nhánh.
+11. Dùng asm fn sau cùng cho cả vòng lặp. Đo trên bản proved vì bản unproved chạy phần tham chiếu.
+12. Trên bản làm việc riêng, cố ý tạo lỗi để kiểm tra chứng minh có thất bại. Đo lại với dữ liệu lớn và nhỏ chưa dùng khi tối ưu.
+
+Ghi chú dự án nên ghi hợp đồng đã chốt, mục tiêu còn mở và bổ đề đã có. Các ví dụ trong kho Rattle gồm rattle/examples/zlib, ray_tracer và exprc.

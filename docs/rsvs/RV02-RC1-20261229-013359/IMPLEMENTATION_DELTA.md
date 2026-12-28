@@ -1,0 +1,10 @@
+> Historical evidence · Local identifiers redacted. Use the root release manifest for final status.
+
+# Thay đổi so với RV02
+
+- UI-01. Desktop truyền quality_gate vào hàm định dạng command. Nay dùng test_status cho test, phân loại SMT, hợp đồng, Fuzz và PBT riêng; trạng thái cổng quyết định màu tổng. AST_ONLY chỉ cho biết mức phân tích. Dữ liệu cũ thiếu trường giữ nhãn chưa rõ.
+- AI-01. Worker tham chiếu hàm project_copy có trong project_workflow nhưng không import. Đã nối lại provider, copy, suite và hủy. AI chỉ cung cấp danh sách dữ liệu cho hàm Python công khai tìm được. Bộ dựng cục bộ tạo testcase từ giá trị vô hướng. Không thực thi chuỗi Python do provider trả về. Cấu hình không hỗ trợ bị bỏ qua. Provider timeout, lỗi hoặc hủy và JSON sai được kiểm tra. Không biến provider thành oracle nghiệp vụ. Chỉ dùng repo đã được duyệt. Trust của bản sao có vòng đời context, không lưu quyền toàn cục.
+- UI-02. Dùng metadata của từng hàm, bổ sung vào detail và render HTML đã escape. Chỉ in trường có dữ liệu. PROVEN_ALL_X giới hạn theo miền đầu vào, tiền điều kiện và postcondition được dịch.
+- EV-01. ADV07 cũ chỉ kiểm tra tên key và fingerprint tổng hợp. API và báo cáo đầy đủ nay có evidence.file_sha256, spec_sha256 và spec_hash. History list chỉ có fingerprint, spec, trạng thái freshness, ID và trạng thái engine. Lịch sử nhiều dự án tốn chi phí hash lại. Không dùng kết quả cũ để thay kết quả hiện tại.
+- F-NEW-04. Trước sửa, thay đổi binding builtins tại module vẫn cho PROVEN_ALL_X. RC từ chối module có side effects chưa mô hình, declaration không hỗ trợ, decorator chồng, nested và shadow. Test module động trả UNSUPPORTED. Kiểm tra tĩnh có thể loại nhầm module lành. Phạm vi phân tích không bao gồm biến đổi động tùy ý hoặc tác động sau import.
+- ENV-01. Venv riêng Python 3.13. Lock, kiểm tra pip check, Z3, Hypothesis, psutil, Qt Essentials và PyInstaller. CLI/backend dùng Python của venv. Desktop dùng bản freeze cùng bộ dependency. Build từ khóa version, không đụng Python hệ thống. Chưa xác nhận Python 3.14.
