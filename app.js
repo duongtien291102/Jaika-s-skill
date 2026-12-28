@@ -65,6 +65,7 @@ const OFFLINE_PATTERNS = {
 
 let presets = [...OFFLINE_PRESETS];
 let backendOnline = false;
+let snippetRevision = 0;
 
 const els = {
   apiUrl: document.getElementById("api-url-input"),
@@ -86,6 +87,7 @@ const els = {
   metricElapsed: document.getElementById("metric-elapsed"),
   proofBody: document.getElementById("proof-matrix-body"),
   diagList: document.getElementById("diagnostics-list"),
+  smtList: document.getElementById("smt-proofs-list"),
   runtimeList: document.getElementById("runtime-checks-list"),
   btnScan: document.getElementById("btn-scan-workspace"),
   workspaceSummary: document.getElementById("workspace-summary"),
@@ -126,9 +128,8 @@ function loadSelectedPreset() {
   els.sourceInput.value = selected.source;
 }
 
-function offlineAnalyze(source, presetId) {
+function offlineAnalyze(source) {
   const start = performance.now();
-  const lines = source.split(/\r?\n/);
   const functions = [];
   const violations = [];
   const decoratorRegex = /@contract\s*\(([\s\S]*?)\)\s*\ndef\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
@@ -158,15 +159,15 @@ function offlineAnalyze(source, presetId) {
       if (!forbids.includes(cap)) {
         proofs[cap] = "NOT_CONSTRAINED";
       } else if (OFFLINE_PATTERNS[cap].test(fnBody)) {
-        proofs[cap] = "VIOLATION";
+        proofs[cap] = "PATTERN_MATCH";
         violations.push({
           function: fnName,
           lineno,
           capability: cap,
-          message: `Function '${fnName}' forbids '${cap}' but body matches restricted pattern (browser AST fallback).`,
+          message: `Function '${fnName}' forbids '${cap}' but body matches restricted pattern (offline pattern match).`,
         });
       } else {
-        proofs[cap] = "PROVEN_ABSENT";
+        proofs[cap] = "NO_PATTERN";
       }
     }
 
@@ -186,55 +187,50 @@ function offlineAnalyze(source, presetId) {
       has_ensures: hasEnsures,
       forbids,
       capability_proofs: proofs,
-      passed: !violations.some((v) => v.function === fnName),
     });
   }
 
-  const runtimeChecks = [];
-  if (presetId === "safe_wallet") {
-    runtimeChecks.push({ case: "deposit(100, 25) == 125", passed: true, detail: "Simulated offline preset pass." });
-    runtimeChecks.push({ case: "transfer(50, 10, 99) rejected", passed: true, detail: "Precondition rejects overdraft." });
-  } else if (presetId === "broken_discount") {
-    runtimeChecks.push({ case: "apply_discount(100, 20) == 80", passed: true, detail: "Nominal input succeeds." });
-    runtimeChecks.push({
-      case: "apply_discount(100, 150) invariant",
-      passed: false,
-      detail: "Postcondition failed: result=-50.0 violates 0 <= result <= price.",
-    });
-  } else if (presetId === "network_leak") {
-    runtimeChecks.push({
-      case: "Static gate blocks execution",
-      passed: false,
-      detail: "Blocked before runtime because 'network' capability was violated.",
-    });
+  if (!source.trim()) {
+    violations.push({ function: "<module>", lineno: 1, capability: "source", message: "Chưa có mã để dò mẫu." });
   }
 
-  if (lines.length === 0 || !source.trim()) {
-    violations.push({ function: "<module>", lineno: 1, capability: "syntax", message: "Empty source snippet." });
-  }
-
-  const runtimeOk = runtimeChecks.every((c) => c.passed);
   return {
-    syntax_valid: true,
-    passed: violations.length === 0 && runtimeOk,
+    offline: true,
     functions,
     violations,
-    runtime_checks: runtimeChecks,
+    runtime_checks: [],
     elapsed_ms: Number((performance.now() - start).toFixed(2)),
-    mode: "Browser AST Fallback",
+    mode: "Offline · Dò mẫu văn bản",
   };
 }
 
 function renderBadge(state) {
-  if (state === "PROVEN_ABSENT") return `<span class="cell-badge proven">PROVEN ABSENT</span>`;
+  if (state === "NO_PATTERN") return `<span class="cell-badge unconstrained">Chưa phát hiện qua dò mẫu</span>`;
+  if (state === "PATTERN_MATCH") return `<span class="cell-badge violation">Khớp mẫu</span>`;
+  if (["NO_PATTERN_DETECTED", "PROVEN_ABSENT"].includes(state)) return `<span class="cell-badge unconstrained">Không thấy mẫu AST</span>`;
   if (state === "VIOLATION") return `<span class="cell-badge violation">VIOLATION</span>`;
   return `<span class="cell-badge unconstrained">unconstrained</span>`;
 }
 
+function renderSmtBadge(status) {
+  if (status === "PROVEN_ALL_X") return `<span class="cell-badge strong">PROVEN_ALL_X</span>`;
+  if (status === "COUNTEREXAMPLE") return `<span class="cell-badge violation">COUNTEREXAMPLE</span>`;
+  if (status === "UNVERIFIED") return `<span class="cell-badge warn">UNVERIFIED</span>`;
+  return `<span class="cell-badge unconstrained">${escapeHtml(status || "UNSUPPORTED")}</span>`;
+}
+
 function renderReport(report) {
   els.modeIndicator.textContent = report.mode || "rattel_be AST + Audit";
-  els.metricVerdict.textContent = report.passed ? "PASS" : "FAIL";
-  els.metricVerdict.className = `metric-value ${report.passed ? "pass" : "fail"}`;
+  if (report.offline) {
+    els.metricVerdict.textContent = "Chưa xác minh";
+    els.metricVerdict.className = "metric-value neutral";
+  } else if (report.smt && report.checks_passed && !report.passed && report.smt.status !== "COUNTEREXAMPLE") {
+    els.metricVerdict.textContent = "Chưa chứng minh";
+    els.metricVerdict.className = "metric-value neutral";
+  } else {
+    els.metricVerdict.textContent = report.passed ? "PASS" : "FAIL";
+    els.metricVerdict.className = `metric-value ${report.passed ? "pass" : "fail"}`;
+  }
   els.metricFunctions.textContent = String((report.functions || []).length);
   els.metricViolations.textContent = String((report.violations || []).length);
   els.metricElapsed.textContent = `${report.elapsed_ms ?? 0} ms`;
@@ -259,7 +255,9 @@ function renderReport(report) {
   }
 
   if (!report.violations || report.violations.length === 0) {
-    els.diagList.innerHTML = `<li class="diag-item pass"><strong>PASS:</strong> Không phát hiện vi phạm hợp đồng tĩnh AST.</li>`;
+    els.diagList.innerHTML = report.offline
+      ? `<li class="empty-item">Chưa phát hiện qua dò mẫu.</li>`
+      : `<li class="diag-item pass"><strong>PASS:</strong> Không phát hiện vi phạm hợp đồng tĩnh AST.</li>`;
   } else {
     els.diagList.innerHTML = report.violations
       .map(
@@ -271,9 +269,36 @@ function renderReport(report) {
       .join("");
   }
 
+  if (els.smtList) {
+    const smt = report.smt;
+    if (!smt || !smt.available) {
+      els.smtList.innerHTML = `<li class="empty-item">Chưa khả dụng (cần backend rattel_be có cài <code>z3-solver</code>).</li>`;
+    } else if (!smt.functions || smt.functions.length === 0) {
+      els.smtList.innerHTML = `<li class="empty-item">Không có hàm <code>@contract</code> nào để chứng minh Z3.</li>`;
+    } else {
+      els.smtList.innerHTML = smt.functions
+        .map((fn) => {
+          const tone = fn.status === "PROVEN_ALL_X" ? "pass" : fn.status === "COUNTEREXAMPLE" ? "fail" : fn.status === "UNVERIFIED" ? "warn" : "";
+          const ce = fn.counterexample
+            ? `<div class="mono" style="margin-top:4px;font-size:11.5px;">Phản ví dụ: ${escapeHtml(JSON.stringify(fn.counterexample))}</div>`
+            : "";
+          return `<li class="runtime-item ${tone}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <strong class="mono">${escapeHtml(fn.function)} <span style="color:var(--ink-muted)">L${fn.lineno}</span></strong>
+              <span style="display:inline-flex;align-items:center;gap:6px;">${renderSmtBadge(fn.status)}<span class="mono" style="font-size:11px;color:var(--ink-muted);">${escapeHtml(fn.elapsed_ms)} ms</span></span>
+            </div>
+            <span>${escapeHtml(fn.detail || "")}</span>${ce}
+          </li>`;
+        })
+        .join("");
+    }
+  }
+
   const rChecks = report.runtime_checks || [];
   if (rChecks.length === 0) {
-    els.runtimeList.innerHTML = `<li class="empty-item">Không có test runtime cho mã tùy chỉnh (chỉ chạy phân tích tĩnh AST an toàn).</li>`;
+    els.runtimeList.innerHTML = report.offline
+      ? `<li class="empty-item">Test chưa chạy. Trình duyệt chỉ dò mẫu văn bản.</li>`
+      : `<li class="empty-item">Không có test runtime cho mã tùy chỉnh (chỉ chạy phân tích tĩnh AST an toàn).</li>`;
   } else {
     els.runtimeList.innerHTML = rChecks
       .map(
@@ -314,6 +339,7 @@ async function checkConnection() {
 }
 
 async function verifySnippet() {
+  const revision = ++snippetRevision;
   const source = els.sourceInput.value;
   const presetId = els.presetSelect.value;
   if (backendOnline) {
@@ -321,11 +347,13 @@ async function verifySnippet() {
       const res = await fetch(`${getApiBase()}/api/verify-snippet`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
-        body: JSON.stringify({ source, preset_id: presetId }),
+        body: JSON.stringify({ source, preset_id: presets.some((p) => p.id === presetId && p.source === source) ? presetId : "" }),
       });
       if (res.ok) {
         const report = await res.json();
-        report.mode = "rattel_be Live AST + Runtime";
+        if (revision !== snippetRevision) return;
+        const smtTag = report.smt ? ` · Test: ${report.test_status} · Z3: ${report.smt.status} · ${Object.entries(report.smt.counts || {}).map(([k, v]) => k + " " + v).join(" / ")}` : "";
+        report.mode = report.runtime_checks?.length ? `rattel_be · AST${smtTag} + test preset` : `rattel_be · AST${smtTag}`;
         renderReport(report);
         return;
       }
@@ -335,7 +363,7 @@ async function verifySnippet() {
       els.connStatus.textContent = "Offline Analyzer";
     }
   }
-  renderReport(offlineAnalyze(source, presetId));
+  if (revision === snippetRevision) renderReport(offlineAnalyze(source));
 }
 
 async function scanWorkspace() {
@@ -408,16 +436,31 @@ async function pickProjectFolder() {
 
 let currentJobId = null;
 
+function renderVerificationBadge(level, passed, cancelled = false) {
+  if (cancelled) return `<span class="cell-badge unconstrained">CANCELLED</span>`;
+  if (["LEGACY_UNVERIFIED", "INCOMPLETE"].includes(level)) return `<span class="cell-badge unconstrained">${level}</span>`;
+  if (level === "PASS_STRONG") return `<span class="cell-badge strong">PASS_STRONG</span>`;
+  if (level === "PASS_PARTIAL") return `<span class="cell-badge partial">PASS_PARTIAL</span>`;
+  if (level === "PASS_TRIVIAL") return `<span class="cell-badge trivial">PASS_TRIVIAL</span>`;
+  if (level === "FAIL" || !passed) return `<span class="cell-badge violation">FAIL</span>`;
+  return `<span class="cell-badge proven">PASS</span>`;
+}
+
 function renderInspectReport(data) {
   const exclCount = (data.excluded_sensitive || []).length;
-  const statusLabel = data.cancelled ? "CANCELLED" : (data.passed ? "PASS" : "FAIL");
-  els.workspaceSummary.textContent = `${statusLabel} · ${data.project} · ${data.source_files} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${data.total_violations} vi phạm @contract · ${data.elapsed_ms} ms`;
+  const badgeHtml = renderVerificationBadge(data.quality_gate || "LEGACY_UNVERIFIED", data.passed, data.cancelled);
+  const warnings = Array.isArray(data.coverage_warnings) ? data.coverage_warnings : [];
+  const warnHtml = warnings.length
+    ? `<ul class="coverage-warnings">${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`
+    : "";
+  const stats = `Gate: ${escapeHtml(data.quality_gate || "—")} · ${escapeHtml(data.project)} · Test: ${escapeHtml(data.test_status || "—")} · Z3: ${escapeHtml(data.smt?.status || "—")} · ${escapeHtml(data.source_files)} tệp · ${exclCount} tệp nhạy cảm đã loại trừ · ${escapeHtml(data.total_violations)} vi phạm @contract · ${escapeHtml(data.elapsed_ms)} ms`;
+  els.workspaceSummary.innerHTML = `<div class="workspace-summary-head">${badgeHtml}<span>${stats}</span></div>${warnHtml}`;
   els.workspaceFiles.innerHTML = (data.items || [])
     .map(
       (item) => `<div class="file-row">
         <div class="file-row-header">
           <span>${escapeHtml(item.title)}</span>
-          <span class="cell-badge ${item.kind === "pass" ? "proven" : item.kind === "fail" ? "violation" : "unconstrained"}">${escapeHtml(item.kind.toUpperCase())}</span>
+          <span class="cell-badge ${item.kind === "pass" ? "proven" : item.kind === "fail" ? "violation" : item.kind === "warn" ? "warn" : "unconstrained"}">${escapeHtml(item.kind.toUpperCase())}</span>
         </div>
         <div class="panel-note" style="margin:6px 0 0 0;white-space:pre-wrap;font-family:var(--font-mono);font-size:11.5px;">${escapeHtml((item.detail || "").slice(0, 600))}</div>
       </div>`
@@ -525,7 +568,7 @@ async function inspectProject() {
         if (streamStatus) {
           streamStatus.textContent = payload.cancelled
             ? `Đã hủy (#${payload.job_id})`
-            : (payload.passed ? `Hoàn tất PASS (#${payload.job_id})` : `Hoàn tất FAIL (#${payload.job_id})`);
+            : `Hoàn tất ${payload.report?.quality_gate || "LEGACY_UNVERIFIED"} (#${payload.job_id})`;
         }
         if (payload.report) renderInspectReport(payload.report);
         loadHistory();
@@ -553,6 +596,115 @@ async function inspectProject() {
   }
 }
 
+async function fetchHistoryItems(base, id) {
+  const res = await fetch(`${base}/api/history/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).items;
+}
+
+function unittestResults(items) {
+  const results = new Map();
+  for (const item of items) {
+    if (item.scope !== "command" || item.title !== "python unittest discover") continue;
+    for (const line of item.detail.split(/\r?\n/)) {
+      const match = /^(\S+ \([^)]+\))\s+\.\.\.\s+(ok|FAIL|ERROR|unexpected success|expected failure|skipped\b.*)$/.exec(line.trim());
+      if (match) results.set(match[1], match[2]);
+    }
+  }
+  return results;
+}
+
+async function showCodeDiff(panel, base, before, after) {
+  const section = document.createElement("section");
+  section.className = "code-diff";
+  panel.append(section);
+  try {
+    const res = await fetch(`${base}/api/history/${encodeURIComponent(before)}/diff/${encodeURIComponent(after)}`);
+    if (!res.ok) throw new Error();
+    const { diff } = await res.json();
+    if (!diff) {
+      section.textContent = "Cặp báo cáo này chưa lưu thay đổi mã.";
+      return;
+    }
+    const title = document.createElement("strong");
+    title.textContent = "Thay đổi mã · " + diff.file;
+    const note = document.createElement("p");
+    note.textContent = diff.source;
+    section.append(title, note);
+    const code = document.createElement("pre");
+    section.append(code);
+    let oldLine, newLine;
+    for (const line of diff.lines) {
+      const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (hunk) {
+        oldLine = Number(hunk[1]);
+        newLine = Number(hunk[2]);
+        continue;
+      }
+      const row = document.createElement("span");
+      const marker = line[0];
+      const left = marker === "+" ? "" : String(oldLine++);
+      const right = marker === "-" ? "" : String(newLine++);
+      row.className = marker === "+" ? "added" : marker === "-" ? "removed" : "";
+      row.textContent = `${left.padStart(3)} ${right.padStart(3)}  ${line}\n`;
+      code.append(row);
+    }
+    if (!diff.lines.length) code.textContent = "Hai phiên bản giống nhau.";
+  } catch {
+    section.textContent = "Không tải được phần thay đổi mã. Bấm So sánh để thử lại.";
+  }
+}
+
+async function compareHistory(button, panel, base, before, after) {
+  button.disabled = true;
+  panel.textContent = "Đang đối chiếu hai log…";
+  try {
+    const [oldTests, newTests] = await Promise.all([before, after].map(async id =>
+      unittestResults(await fetchHistoryItems(base, id))));
+    const failures = [...oldTests].filter(([, status]) => ["FAIL", "ERROR", "unexpected success"].includes(status));
+    const heading = document.createElement("strong");
+    heading.textContent = `FAIL #${before} → PASS #${after}`;
+    panel.replaceChildren(heading);
+    if (!failures.length) {
+      panel.append(document.createElement("br"), "Log trước chưa có dòng unittest ghi rõ tên test lỗi. Mở chi tiết lượt chạy để xem log.");
+    }
+    for (const [name, status] of failures) {
+      const result = newTests.get(name);
+      const line = document.createElement("div");
+      line.textContent = `${name} · ${status} → ${result === "ok" ? "PASS" : result || "Chưa có kết quả trong log sau"}`;
+      panel.append(line);
+    }
+    await showCodeDiff(panel, base, before, after);
+  } catch {
+    panel.textContent = "Không tải được hai log. Bấm So sánh để thử lại.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function showHistoryDetails(row, base) {
+  if (!row.open || row.dataset.loaded) return;
+  const panel = row.querySelector(".history-log");
+  row.dataset.loaded = "loading";
+  panel.textContent = "Đang tải log…";
+  try {
+    const items = await fetchHistoryItems(base, row.dataset.id);
+    panel.replaceChildren();
+    if (!items.length) panel.textContent = "Lượt này chưa lưu log chi tiết.";
+    for (const item of items) {
+      const title = document.createElement("strong");
+      title.textContent = [item.kind.toUpperCase(), item.title].filter(Boolean).join(" · ");
+      const log = document.createElement("pre");
+      log.textContent = item.detail || "Chưa lưu nội dung log.";
+      panel.append(title, log);
+    }
+    row.dataset.loaded = "done";
+  } catch {
+    delete row.dataset.loaded;
+    panel.textContent = "Không tải được log. Đóng và mở lại lượt này để thử lại.";
+  }
+}
+
 async function loadHistory() {
   const listEl = document.getElementById("history-list");
   if (!listEl) return;
@@ -561,8 +713,9 @@ async function loadHistory() {
     return;
   }
   try {
-    const res = await fetch(`${getApiBase()}/api/history`);
-    if (!res.ok) return;
+    const base = getApiBase();
+    const res = await fetch(`${base}/api/history`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = (await res.json()).history || [];
     if (rows.length === 0) {
       listEl.innerHTML = `<li class="empty-item">Chưa có báo cáo nào được lưu trong <code>~/.rattel/results/</code>.</li>`;
@@ -570,12 +723,36 @@ async function loadHistory() {
     }
     listEl.innerHTML = rows
       .map(
-        (r) => `<li class="diag-item ${r.passed ? "pass" : "fail"}">
-          <strong class="mono">${r.passed ? "PASS" : "FAIL"} · ${escapeHtml(r.project)} · #${escapeHtml(r.id)}</strong>
-          <span>${r.source_files} tệp · ${r.total_violations} vi phạm · ${r.elapsed_ms} ms</span>
-        </li>`
+        (r) => {
+          const itemTone = !r.passed ? "fail" : (r.verification_level === "PASS_TRIVIAL" || r.verification_level === "PASS_PARTIAL" ? "warn" : "pass");
+          const levelBadge = r.verification_level ? ` ${renderVerificationBadge(r.quality_gate || "LEGACY_UNVERIFIED", r.passed)}` : "";
+          return `<li class="diag-item ${itemTone}">
+          <details data-id="${escapeHtml(r.id)}">
+            <summary><strong class="mono">${escapeHtml(r.quality_gate || "LEGACY_UNVERIFIED")} · ${escapeHtml(r.project)} · Test: ${escapeHtml(r.test_status || "—")} · Z3: ${escapeHtml(r.proof_status || "—")} · #${escapeHtml(r.id)}</strong>${levelBadge}
+              <span>${escapeHtml(r.source_files)} tệp · ${escapeHtml(r.total_violations)} vi phạm tĩnh · ${escapeHtml(r.elapsed_ms)} ms</span>
+            </summary>
+            <div class="history-log"></div>
+          </details>
+        </li>`;
+        }
       )
       .join("");
+    for (const [index, row] of Array.from(listEl.querySelectorAll("details")).entries()) {
+      row.addEventListener("toggle", () => showHistoryDetails(row, base));
+      const run = rows[index];
+      if (run.quality_gate !== "PASS" || !run.root) continue;
+      const previous = rows.slice(index + 1).find(r => r.quality_gate === "FAIL" && r.root === run.root);
+      if (!previous) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-ghost history-compare";
+      button.textContent = `So sánh với FAIL #${previous.id}`;
+      const panel = document.createElement("div");
+      panel.className = "history-comparison";
+      panel.setAttribute("aria-live", "polite");
+      button.addEventListener("click", () => compareHistory(button, panel, base, previous.id, run.id));
+      row.after(button, panel);
+    }
   } catch {
     listEl.innerHTML = `<li class="empty-item">Không thể tải lịch sử từ backend.</li>`;
   }
@@ -603,6 +780,23 @@ els.btnReset.addEventListener("click", () => {
   verifySnippet();
 });
 els.btnVerify.addEventListener("click", verifySnippet);
+els.sourceInput.addEventListener("input", () => {
+  ++snippetRevision;
+  if (!backendOnline) {
+    renderReport(offlineAnalyze(els.sourceInput.value));
+    return;
+  }
+  els.metricVerdict.className = "metric-value neutral";
+  els.metricVerdict.textContent = "Mã đã thay đổi";
+  els.modeIndicator.textContent = "Chưa kiểm tra";
+  for (const metric of [els.metricFunctions, els.metricViolations, els.metricElapsed]) {
+    metric.textContent = "—";
+  }
+  els.proofBody.innerHTML = '<tr><td colspan="6" class="empty-row">Nhấn Verify Contracts để kiểm tra mã mới.</td></tr>';
+  els.diagList.textContent = "";
+  if (els.smtList) els.smtList.textContent = "Chưa chạy Z3.";
+  els.runtimeList.textContent = "Test chưa chạy.";
+});
 els.btnConnect.addEventListener("click", checkConnection);
 els.btnScan.addEventListener("click", scanWorkspace);
 document.getElementById("btn-pick-folder")?.addEventListener("click", pickProjectFolder);
@@ -611,5 +805,4 @@ document.getElementById("btn-cancel-inspect")?.addEventListener("click", cancelI
 document.getElementById("btn-refresh-history")?.addEventListener("click", loadHistory);
 
 populatePresets();
-verifySnippet();
-checkConnection();
+checkConnection().then(verifySnippet);

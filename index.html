@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <header class="topbar">
@@ -36,10 +36,15 @@
       <button id="tab-workspace" type="button" class="tab-btn" role="tab" aria-selected="false">Quét Workspace</button>
     </nav>
 
+    <div class="boundary-strip" aria-label="Ranh giới hoạt động của Rattle">
+      <span><strong>Phạm vi:</strong> Phân tích AST tĩnh, kiểm tra <code>@contract</code>, chạy test gốc &amp; Auto-Fuzz 0-token.</span>
+      <span><strong>Không làm:</strong> Không sửa mã nguồn · không gọi LLM · không thực thi chuỗi mã tùy ý của người dùng.</span>
+    </div>
+
     <section id="panel-snippet" class="tab-panel active" role="tabpanel" aria-labelledby="tab-snippet">
       <div class="metrics-strip">
         <div class="metric-cell">
-          <span class="metric-label">Trạng thái chứng minh</span>
+          <span class="metric-label">Kết quả kiểm tra</span>
           <strong id="metric-verdict" class="metric-value neutral">Chưa chạy</strong>
         </div>
         <div class="metric-cell">
@@ -47,7 +52,7 @@
           <strong id="metric-functions" class="metric-value mono">0</strong>
         </div>
         <div class="metric-cell">
-          <span class="metric-label">Vi phạm AST</span>
+          <span class="metric-label">Chẩn đoán</span>
           <strong id="metric-violations" class="metric-value mono">0</strong>
         </div>
         <div class="metric-cell">
@@ -75,8 +80,8 @@
 
         <section class="surface results-panel" aria-label="Kết quả kiểm chứng">
           <div class="panel-header">
-            <h2>Ma trận chứng minh khả năng (Negative-Space Proof Matrix)</h2>
-            <span id="mode-indicator" class="mode-tag">Trình duyệt AST</span>
+            <h2>Kiểm tra theo khả năng</h2>
+            <span id="mode-indicator" class="mode-tag">Chưa chạy</span>
           </div>
           <div class="table-wrap">
             <table class="proof-table" id="proof-matrix-table">
@@ -92,16 +97,23 @@
               </thead>
               <tbody id="proof-matrix-body">
                 <tr>
-                  <td colspan="6" class="empty-row">Nhấn "Verify Contracts" để xuất bảng chứng minh.</td>
+                  <td colspan="6" class="empty-row">Nhấn "Verify Contracts" để xem kết quả.</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
           <div class="sub-section">
-            <h3>Chẩn đoán AST theo dòng</h3>
+            <h3>Chẩn đoán theo dòng</h3>
             <ul id="diagnostics-list" class="diagnostics-list">
               <li class="empty-item">Chưa có dữ liệu kiểm tra.</li>
+            </ul>
+          </div>
+
+          <div class="sub-section">
+            <h3>Chứng minh toán học Z3 (∀x)</h3>
+            <ul id="smt-proofs-list" class="runtime-list">
+              <li class="empty-item">Chạy với backend rattel_be có cài z3-solver để chứng minh ∀x và tìm phản ví dụ.</li>
             </ul>
           </div>
 
@@ -160,6 +172,6 @@
     <p>Jaika-s-skill · Nhánh <code>rattel_fe</code> · Giao tiếp với nhánh <code>rattel_be</code> qua HTTP JSON (mặc định <code>127.0.0.1:8765</code>).</p>
   </footer>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
