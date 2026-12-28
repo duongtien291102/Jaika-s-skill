@@ -1,12 +1,37 @@
-# Kiến trúc Rattel v0.3 — đề xuất
+# Rattel v0.3 — Business & System Verification
 
-Deep Business Logic Verification mở rộng pipeline hiện tại: spec hoặc hợp đồng đã duyệt → lập danh sách nghĩa vụ → chạy tuần tự qua adapter → lưu bằng chứng → tổng hợp gate. Desktop, Dashboard và Haness đọc cùng schema. Giữ API v0.2 và adapter đọc báo cáo cũ. Bản thiết kế này chỉ phục vụ phản biện.
+**Đề xuất cho architectural review.** Gộp phạm vi Business Verification và System & Resilience Verification trong một sản phẩm. Baseline phát hành giữ ở tag rattel-v0.2.0.
 
-|ID|Hiện có và phần thiếu|Thiết kế, module và phạm vi ảnh hưởng|Phụ thuộc, tài nguyên và giới hạn|
-|---|---|---|---|
-|RV03-01|pbt_runner.py đã có Hypothesis, seed, max_examples, timeout. Thiếu kết nối vào profile và replay liên ngôn ngữ.|Cho project_runner điều phối adapter Python hiện có; thử adapter JS/TS sau khi thống nhất cú pháp khai báo. Lưu seed, phiên bản generator, input rút gọn và replay. Ảnh hưởng CLI, API, History và báo cáo.|Dùng Hypothesis; chọn thư viện JS sau đánh giá tương thích. Dùng Budget, chạy tuần tự; giới hạn shrinking. Seed chỉ có nghĩa với cùng toolchain và generator.|
-|RV03-02|contracts.py hỗ trợ requires/ensures; spec_checks.py chỉ hỗ trợ tập con, invariant hiện ngoài phạm vi.|Dùng chung evaluator cho hàm và adapter state. Ghi trước/sau cho object, collection và chuỗi thao tác. API qua fixture cục bộ; database qua adapter test với rollback. Ảnh hưởng spec, báo cáo và UI.|Cần serializer xác định, adapter API/DB được duyệt. Giới hạn số bước, kích thước snapshot, và dữ liệu lưu. Không suy diễn transaction semantics ngoài adapter.|
-|RV03-03|SMT kiểm tra spec; generated tests có functional_evidence=false. Thiếu reference model độc lập.|Định nghĩa oracle bằng spec và implementation tham chiếu do Product Owner duyệt. Differential runner chạy cùng input và ghi hai kết quả; phân biệt VERIFIED_SPECIFICATION với INFERRED_BEHAVIOR. Dùng evidence hiện tại.|Oracle tốn thêm lần thực thi; bắt đầu bằng model nhỏ. Hai implementation có thể chia sẻ lỗi. Inferred behavior chỉ là dữ liệu tham khảo.|
-|RV03-04|evidence.py, history.py, governor.py, trust.py và Haness nối các verdict nhưng thiếu nghĩa vụ có ID.|Thêm schema version, ID, requirement ref, phương pháp, required/optional, status, budget, replay pointer, source/test/spec hash. Đọc báo cáo cũ bằng adapter giữ thông tin biết được. Ảnh hưởng gate và mọi consumer.|Tái dùng SHA-256 và replay metadata. Chỉ lưu kết quả tổng hợp với mẫu lỗi cần thiết. Evidence cũ thiếu thông tin phải mang trạng thái chưa xác minh.|
+~~~mermaid
+flowchart LR
+    R[Business Rule Registry] --> S[Business Specification]
+    S --> O[Verification Obligations]
+    O --> P[Verification Planner]
+    P --> A[Execution Adapter Layer]
+    T[Trust Policy] --> P
+    T --> A
+    G[Resource Governor] --> A
+    A --> E[Unified Evidence Engine]
+    E --> V[Unified Verification Gate]
+    V --> C[CLI · API · Desktop · Dashboard · Haness]
+~~~
 
-Mục tiêu 2–3 GB dùng giám sát RSS và hạ tải theo profile. Dùng semaphore/governor đã có, cấp ngân sách riêng cho sinh, chạy, shrinking và replay. Báo điều kiện hủy, timeout, thiếu dependency, stale và unsupported riêng. Dữ liệu thật và mã chưa được duyệt không dùng làm fixture. SMT chỉ áp dụng cho nghĩa vụ trong mô hình hiện có.
+|Khối|Điểm nối v0.2|Phần cần làm|
+|---|---|---|
+|Registry và spec|haness_be/ns_harness/spec.py đọc TaskSpec; rattel_be/rattel_verify/spec_checks.py đánh giá một tập con nghĩa vụ; contracts.py có requires/ensures|Registry rule/version độc lập và schema declarative. Adapter chuyển hợp đồng hiện có thành nghĩa vụ với provenance; không thêm đường đánh giá Python động.|
+|Planner và adapter|project_runner.py dò stack, chạy plan; test_runner_adapter.py phân tích output|Thêm planner trung tâm, phát hiện capability trước khi chạy, chọn adapter theo ngôn ngữ và budget. JSON/SSE chỉ là transport, dùng cùng cách chấm.|
+|Foundation|contracts.py, smt_prover.py, fuzzer.py, js_fuzzer.py, witness.py|Giữ semantics đã chốt. Bọc unit, AST, contract, SMT và fuzz thành adapter, không viết lại engine.|
+|Business|pbt_runner.run_pbt_file có Hypothesis, seed và timeout|Mở rộng generator, shrinking và replay. Thêm invariant theo state, state machine, oracle độc lập và thư viện scenario tổng hợp.|
+|Integration|Haness call_rattel_contract_verify và HTTP backend|Adapter API localhost, policy authorization qua danh tính tổng hợp và quyết định allow/deny, DB tạm, hai dịch vụ stub tối đa cho pilot.|
+|Resilience|governor.py đã có Budget, tiến trình con và cancel|Thêm lịch concurrency có seed, mô phỏng lỗi tại seam của fixture, kiểm tra recovery và idempotency qua state/event model dùng chung.|
+|Quality|test runner có dữ liệu coverage; evidence có hash|Chuẩn hóa coverage; mutation trên bản sao với operator đơn giản và loại mutant tương đương; performance baseline theo máy và workload.|
+|Evidence và gate|evidence.snapshot, identity, gate; history.evidence_state|Schema kết quả versioned, provenance rule–spec–adapter–workload, trạng thái stale và gate thống nhất. Reader v0.2 giữ semantics cũ; dữ liệu thiếu không suy đoán.|
+
+**Vòng đời:** parse và validate spec → lập DAG nghĩa vụ → xác nhận target/fixture và chọn ngân sách → kiểm tra trust trước từng lần dispatch → chạy tuần tự mặc định → lưu bằng chứng theo nghĩa vụ → tính gate → render/replay. Lỗi hệ thống và thiếu năng lực adapter không chuyển thành vi phạm nghiệp vụ.
+
+**Chi phí:** lazy-init theo adapter, chỉ khởi động dịch vụ cần cho fixture. Dùng tối đa một job mặc định. Bounded concurrency trong một scenario không tăng số scenario chạy đồng thời. Chạy ở 2.048 MiB mặc định và tối đa 3.072 MiB chỉ khi operator bật. Không dùng local LLM. [Ngân sách và benchmark](V03_BENCHMARK_PLAN.md)
+
+- **Resource isolation:** đo cây tiến trình và cưỡng chế thời gian, số case, log. Mặc định RSS lấy mẫu. Windows Job Object chỉ nâng thành hard-limit capability khi có kiểm thử allocation và cleanup.
+- **Security isolation:** trust gate và runtime monitor không phải sandbox. Adapter nhận cấu hình typed, cấm target production by default, từ chối chạy code không tin cậy thiếu môi trường cô lập. Fault injection chỉ ở seam được fixture khai báo. Không dùng connector production cho pilot.
+
+Xem [spec](V03_BUSINESS_SPEC_DESIGN.md), [interface](V03_ENGINE_INTERFACE.md), [kế hoạch](V03_IMPLEMENTATION_PLAN.md) và [nghiệm thu](V03_ACCEPTANCE_CRITERIA.md).

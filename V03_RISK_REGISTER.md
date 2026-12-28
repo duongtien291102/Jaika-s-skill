@@ -1,13 +1,15 @@
-# Rủi ro v0.3
+# Risk register v0.3
 
-|Rủi ro|Tác động|Biện pháp và tín hiệu nghiệm thu|
+|Rủi ro|Tác động và tín hiệu|Biện pháp / cách thu hẹp|
 |---|---|---|
-|Generator/shrinker chạy quá ngân sách|CPU, RAM, đĩa tăng|Chạy tuần tự, giới hạn ca và kích thước, đóng tiến trình. Test budget và giữ witness tối thiểu.|
-|Oracle chia sẻ logic với code kiểm thử|False PASS|Duyệt độc lập theo spec, mutation test, phân loại provenance.|
-|Invariant có I/O và state không xác định|Kết quả khó replay, dữ liệu thay đổi|Adapter fixture, rollback, seed/clock kiểm soát và cleanup khi hủy.|
-|Schema mới làm lệch gate|Haness/Desktop/Dashboard hiểu sai|Version schema, fixture cũ, kiểm tra mỗi consumer.|
-|Seed, dependency hoặc spec drift|Evidence sai thời điểm|Hash và version từng nghĩa vụ, stale bắt buộc khi input đổi.|
-|Nhiều adapter dẫn tới scope creep|Chậm nghiệm thu và khó giữ RAM|Chốt Python trước, spike JS sau, duyệt API/DB theo từng bước.|
-|Nhầm trust với sandbox|Thực thi mã hoặc thao tác ngoài dự án|Fail closed khi thiếu xác nhận. Cần định nghĩa môi trường cô lập phù hợp trước workload chưa tin cậy.|
+|Gate sai hoặc obligations bỏ sót|False verified, khác verdict giữa consumer|Một schema + adapter v0.2; negative control; ưu tiên Alpha 1 trước mở engine.|
+|Oracle sao chép logic thật|Mutant sống nhưng kết quả xanh|Rule do domain owner duyệt, khác implementation. Gắn inferred với advisory.|
+|Độ phức tạp state, replay|Trace hoặc race không thể tái hiện|Seed + event trace và driver xác định; thu hẹp state, 2–4 worker.|
+|I/O đến project thật|Lỗi ảnh hưởng dữ liệu người dùng|Chỉ fixture sinh, SQLite tạm, loopback và target allowlist. Thiếu trust/isolation từ chối.|
+|RSS và startup nặng|Trượt 2–3 GiB|Lazy init, tuần tự, quota, sample cold/warm; bỏ JS PBT/DB ngoài SQLite trước khi tăng default.|
+|Hard limit trên Windows khác monitoring|Kết luận vượt bằng chứng|Giữ false cho tới khi kiểm thử alloc, process-tree và cleanup thành công.|
+|Mutation/performance nhiễu|Overhead lớn, false positive khi đo|Chọn operator nhỏ, loại equivalent đã duyệt, trung vị và p95, mỗi host có baseline riêng.|
+|Schema drift và dữ liệu log nhạy cảm|Stale hoặc lộ state|Fingerprint theo rule/spec/adapter; redact; không lưu state thô mặc định; quota và kiểm tra renderer.|
+|Merge phạm vi làm phình lịch|Mốc tích hợp chậm|Mỗi giai đoạn có exit gate, chọn đúng pilot; defer multi-stack và không chạy mọi microservice.|
 
-Cần Product Owner chọn domain pilot, oracle và quy tắc quyền cho adapter API/DB trước implementation. Cần Anti phản biện schema, replay và dữ liệu lưu; chưa chọn engine JS/TS.
+Release review quyết định tính năng có điều kiện sau benchmark; rủi ro còn mở phải thể hiện trong capability matrix.

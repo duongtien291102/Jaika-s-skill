@@ -1,18 +1,23 @@
 /.demo-runs/
-
-**/__pycache__/
+/.hypothesis/
+/release-desktop/
+/.venv/
+/.pytest_cache/
+/node_modules/
+__pycache__/
 *.py[cod]
-.venv/
-node_modules/
-release-desktop/
-.hypothesis/
-.env*
-*.pem
-*.key
-*.pfx
-*.db
-*.sqlite*
-*.log
+.DS_Store
+Thumbs.db
+
+# Named local secret and output locations. Fixtures and audit docs remain visible.
+/.env
+/.env.local
+/.env.*.local
+/.local-keys/
+/.local-data/
+/logs/*.log
+
+# Independent component checkouts.
 /adversarial-corpus/
 /haness_be/
 /haness_fe/
