@@ -116,12 +116,15 @@ def prepare(root, registry_path):
         oracle = read_json(root, ob["oracle"])
         validate_oracle(oracle)
         source = read_json(root, spec)
-        details[ob["id"]] = (spec, oracle, mapping_valid(rule, ob, oracle, source), rule)
+        details[ob["id"]] = (spec, oracle, source, rule)
     files = hashes(root, input_files(root, extras))
     need(digest(document) == digest(read_json(root, registry_path)), "Registry changed during planning")
     for ob in ordered:
-        spec, oracle, _, rule = details[ob["id"]]
+        spec, oracle, source, rule = details[ob["id"]]
         need(files[spec] == rule["spec_hash"], "Specification hash mismatch")
+        need(digest(source) == digest(read_json(root, spec)), "Specification changed during planning")
+        approved = mapping_valid(rule, ob, oracle, source, files[ob["fixture"]])
+        details[ob["id"]] = (spec, oracle, approved, rule)
         need(digest(oracle) == digest(read_json(root, ob["oracle"])), "Oracle changed during planning")
     need(files == hashes(root, input_files(root, extras)), "Inputs changed during planning")
     return ordered, details, extras, files
@@ -175,7 +178,7 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 status, result = "BLOCKED", {"reason": "AVAILABLE_MEMORY_TOO_LOW"}
             elif ob["capability"] in ("unittest", "fuzz") and not trusted_project(root):
                 status, result = "BLOCKED", {"reason": "UNTRUSTED_PROJECT"}
-            elif not approved and ob["capability"] == "smt":
+            elif not approved and ob["capability"] in ("smt", "unittest", "fuzz"):
                 result = {"reason": "ORACLE_NEEDS_REVIEW"}
             else:
                 plan = adapter.plan(root, ob, oracle, seed)

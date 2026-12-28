@@ -178,6 +178,21 @@ class AlphaExecution(unittest.TestCase):
                 denied=run(root,"registry.json")
                 self.assertEqual(denied["rows"][0]["reason"],"UNTRUSTED_PROJECT")
                 self.assertFalse(marker.exists())
+            with patch.dict(os.environ, {"RATTEL_TRUSTED_PROJECT": td}):
+                pending = run(root, "registry.json")
+                self.assertEqual(pending["gate"], "NEEDS_REVIEW")
+                self.assertFalse(marker.exists())
+            spec = json.loads((root / "spec.json").read_bytes())
+            mapping = spec["rules"]["inventory.add"]["1"]
+            mapping.update(fixture="test_slow.py", executable_sha256=hashlib.sha256(
+                (root / "test_slow.py").read_bytes()).hexdigest())
+            spec_bytes = json.dumps(spec).encode()
+            (root / "spec.json").write_bytes(spec_bytes)
+            rule = doc["rules"][0]
+            rule["spec_hash"] = hashlib.sha256(spec_bytes).hexdigest()
+            rule["revision_hash"] = revision(rule)
+            doc["obligations"][0]["rule_revision"] = rule["revision_hash"]
+            (root / "registry.json").write_text(json.dumps(doc))
             server=create_server("127.0.0.1",0,root)
             thread=threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()

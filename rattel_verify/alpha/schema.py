@@ -66,17 +66,20 @@ def approval(obj):
     need(obj["state"] != "APPROVED" or bool(obj["by"].strip()), "Missing approver")
 
 
-def mapping_valid(rule, obligation, oracle, specification):
+def mapping_valid(rule, obligation, oracle, specification, fixture_hash):
     """A derived oracle must map to an explicit statement in the approved file."""
     if not (rule["provenance"] in ("USER_CONFIRMED", "SPEC_DERIVED")
             and rule["approval"] == oracle["approval"]
             and rule["approval"]["state"] == "APPROVED"
             and not rule["assumptions"] and not rule["exceptions"]):
         return False
+    mapping = {"fixture": obligation["fixture"], "target": oracle["target"],
+               "requires": oracle["requires"], "ensures": oracle["ensures"]}
+    if obligation["capability"] in ("unittest", "fuzz"):
+        mapping["executable_sha256"] = fixture_hash
     try:
-        return type(specification["version"]) is int and specification["version"] == 1 and specification["rules"][rule["id"]][str(rule["version"])] == {
-            "fixture": obligation["fixture"], "target": oracle["target"],
-            "requires": oracle["requires"], "ensures": oracle["ensures"]}
+        return (type(specification["version"]) is int and specification["version"] == 1
+                and specification["rules"][rule["id"]][str(rule["version"])] == mapping)
     except (KeyError, TypeError):
         return False
 
