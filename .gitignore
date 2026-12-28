@@ -19,7 +19,7 @@ android/.kotlin/
 *.p12
 
 # Build output
-dist/
+/dist/
 
 # iOS / Xcode: the project is generated from ios/PhoneBox/project.yml by XcodeGen
 ios/PhoneBox/PhoneBox.xcodeproj/
@@ -52,7 +52,7 @@ tools/ui-tests/test-results/
 /.wrongstack/*
 
 
-*.log
+/logs/*.log
 *.txt
 # Python bytecode
 __pycache__/
@@ -62,4 +62,5 @@ acp-sessions/
 !/.wrongstack/project.json
 
 # Test coverage reports
-coverage/
+/coverage/agent/coverage.cobertura.xml
+/coverage/agent/*/coverage.cobertura.xml
