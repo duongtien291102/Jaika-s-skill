@@ -1,0 +1,1 @@
+{"version": 1, "rules": {"inventory.add": {"1": {"target": "add", "requires": null, "ensures": "lambda result,x: result==x+1", "fixture": "app.py"}}}}

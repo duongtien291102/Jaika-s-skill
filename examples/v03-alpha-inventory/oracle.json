@@ -1,0 +1,9 @@
+{
+  "target": "add",
+  "requires": null,
+  "ensures": "lambda result,x: result==x+1",
+  "approval": {
+    "state": "APPROVED",
+    "by": "Synthetic fixture reviewer"
+  }
+}
