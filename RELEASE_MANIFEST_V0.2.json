@@ -1,0 +1,143 @@
+{
+  "audit": {
+    "adv_01": "VERIFIED",
+    "adv_05": "MITIGATED",
+    "adv_06": "MITIGATED",
+    "checkpoint": "RV02-RC1-20261229-013359",
+    "independent_dynamic_mutation": {
+      "passed": 7,
+      "total": 7
+    },
+    "open_p0": 0,
+    "original_report_sha256": "26e87c6241e543b3b6933e3e6f2bb8ae1e4461406fe70a76661834c2d8497155",
+    "published_report": "docs/rsvs/RV02-RC1-20261229-013359/FINAL_RELEASE_DELTA_AUDIT.md",
+    "status": "APPROVED_WITH_LIMITATIONS"
+  },
+  "build": {
+    "configuration": "desktop/build.ps1",
+    "dependencies": {
+      "PySide6_Essentials": "6.12.1",
+      "altgraph": "0.17.5",
+      "hypothesis": "6.179.0",
+      "packaging": "26.4",
+      "pefile": "2024.8.26",
+      "psutil": "7.2.2",
+      "pyinstaller": "6.22.3",
+      "pyinstaller-hooks-contrib": "2026.11",
+      "pywin32-ctypes": "0.2.3",
+      "setuptools": "84.2.1",
+      "shiboken6": "6.12.1",
+      "sortedcontainers": "2.4.0",
+      "z3-solver": "5.5.0.0"
+    },
+    "lock": "desktop/requirements-rc.lock",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.14",
+    "reused_approved_binary": true
+  },
+  "capabilities": "CAPABILITY_MATRIX.md",
+  "checkpoint": "RV02-RC1-20261229-013359",
+  "components": {
+    "adversarial-corpus": {
+      "branch": "adversarial-corpus",
+      "commit": "bdfb188dabd31cab4b814aa8377470682d4d714a",
+      "file_count": 24,
+      "path": "adversarial-corpus"
+    },
+    "haness_be": {
+      "branch": "haness_be",
+      "commit": "5799b436ee0965bb110bae15e4cfc4d04d70aef1",
+      "file_count": 36,
+      "path": "haness_be"
+    },
+    "haness_fe": {
+      "branch": "haness_fe",
+      "commit": "074fcfbe5a62453560e348a3056ea8d15d44f1cb",
+      "file_count": 4,
+      "path": "haness_fe"
+    },
+    "jaika_workspace": {
+      "branch": "jaika_workspace",
+      "commit": "4211cdbc4f63bd27ddbcf2557471b6abd201514f",
+      "path": ".",
+      "tag_scope": "tag points to the subsequent release-metadata commit"
+    },
+    "negative-space-thingking": {
+      "branch": "negative-space-thingking",
+      "commit": "bd9ae56c561d784d6bd7e3c05ce71b983a3ad244",
+      "file_count": 9,
+      "path": "negative-space-thingking"
+    },
+    "phonebox": {
+      "branch": "phonebox",
+      "commit": "5828d7547f56173bee78ae0fdafee030f1feef5a",
+      "file_count": 2249,
+      "path": "phonebox"
+    },
+    "rattel_be": {
+      "branch": "rc/rattel-v02-rv02",
+      "commit": "07249f24a24c39ff60da514c865658cbbec3878a",
+      "file_count": 51,
+      "path": "rattel_be"
+    },
+    "rattel_fe": {
+      "branch": "rc/rattel-v02-rv02-dashboard",
+      "commit": "598b6d856a44e4734f56a84d84b0e2178392e16d",
+      "file_count": 4,
+      "path": "rattel_fe"
+    }
+  },
+  "corpus": {
+    "path": "adversarial-corpus/rattel-adversarial-corpus.zip",
+    "scope": "corpus and independent delta evidence are tracked separately; no claim of an 8/8 single run",
+    "sha256": "9ae412fb8b8ee5531c3ad7a476df4f289596bf91a090c240886be5280d5615cd"
+  },
+  "date": "2026-12-29T01:54:49+07:00",
+  "limitations": "KNOWN_LIMITATIONS.md",
+  "product": "Jaika / Rattel",
+  "regression": {
+    "by_suite": {
+      "desktop": {
+        "passed": 3,
+        "sampled_peak_rss_bytes": 74723328,
+        "seconds": 1.3328551999875344,
+        "total": 3
+      },
+      "haness_be": {
+        "passed": 57,
+        "sampled_peak_rss_bytes": 92590080,
+        "seconds": 8.092967900040094,
+        "total": 57
+      },
+      "rattel_be": {
+        "passed": 125,
+        "sampled_peak_rss_bytes": 207454208,
+        "seconds": 18.969152199977543,
+        "total": 125
+      }
+    },
+    "evidence_sha256": "6e69fe0d3ede0ef013d4e86414cf98026d9ef2b29b300dfdd7be3995421e502b",
+    "passed": 185,
+    "reused": true,
+    "total": 185
+  },
+  "release_url": "https://github.com/duongtien291102/Jaika-s-skill/releases/tag/rattel-v0.2.0",
+  "remote": "https://github.com/duongtien291102/Jaika-s-skill.git",
+  "source": {
+    "count": 2397,
+    "method": "sha256(json.dumps(files,sort_keys=True,separators=(',',':')).encode())",
+    "per_file": "SNAPSHOT_FILES_V0.2.json",
+    "sha256": "8557df9e1db3bc4093757020092e690054fcad7ad120148899ee9f436248b4d9"
+  },
+  "status": "APPROVED_WITH_LIMITATIONS",
+  "tag": "rattel-v0.2.0",
+  "version": "0.2.0",
+  "windows": {
+    "architecture": "x64",
+    "bytes": 52503330,
+    "exe": "Jaika/Jaika.exe",
+    "exe_sha256": "9f969a3dd2196a597c1ad36b935afaffe682ad9801916bc45b11dd440f473156",
+    "package": "Jaika-Windows-x64.zip",
+    "sha256": "c6ca22fc71cd3b4a6aa56ee34329d28ef73e9a745fe0d58e46160e1b70a6bae1"
+  }
+}
