@@ -102,6 +102,17 @@ class AlphaExecution(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"cycle"):
                 run(root,"registry.json")
 
+            doc = fixture(root)
+            from rattel_verify.alpha.adapters import package_version
+            with patch("rattel_verify.alpha.adapters.package_version",
+                       side_effect=lambda name: None if name == "z3-solver" else package_version(name)):
+                report = run(root, "registry.json")
+                self.assertEqual(report["gate"], "INCOMPLETE")
+                self.assertEqual(report["rows"][0]["reason"], "CAPABILITY_UNAVAILABLE")
+            doc["obligations"] = []
+            (root / "registry.json").write_text(json.dumps(doc))
+            self.assertEqual(run(root, "registry.json")["gate"], "NOT_EVALUATED")
+
     def test_revision_pin_and_fixture_scope(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
