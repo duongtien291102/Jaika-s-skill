@@ -964,6 +964,28 @@ def _pick_js_test_file_path(root: Path, patterns: dict[str, Any], spec_id: str, 
     return f"{test_dir}/{safe_id}{suffix}"
 
 
+def has_behavior_assertion(code, signatures):
+    """A structural filter only. An independent oracle still needs review."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return False
+    names = {item["function"] for item in signatures}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, ast.FunctionDef) or not fn.name.startswith("test"):
+            continue
+        for stmt in fn.body:
+            if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+                continue
+            call = stmt.value
+            if not isinstance(call.func, ast.Attribute) or call.func.attr != "assertEqual" or len(call.args) != 2:
+                continue
+            actual, expected = call.args
+            if isinstance(actual, ast.Call) and isinstance(actual.func, ast.Name) and actual.func.id in names and isinstance(expected, ast.Constant):
+                return True
+    return False
+
+
 def generate_spec_tests(
     *,
     spec_id: str,
@@ -1071,6 +1093,11 @@ def generate_spec_tests(
         used_mode = "ast"
         code = build_ast_test_code(spec, signatures, prompt=prompt)
 
+    if used_mode == "carbon" and lang == "python" and not has_behavior_assertion(code, signatures):
+        raise ValueError("Generated Python tests require a direct target assertion against an independent expectation")
+    quality = "ORACLE_REVIEW_REQUIRED" if used_mode == "carbon" else "SMOKE_ONLY"
+    marker = "# " if rel_test.endswith(".py") else "// "
+    code = marker + quality + "\n" + code
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(code, encoding="utf-8")
 
@@ -1085,6 +1112,8 @@ def generate_spec_tests(
         "spec_id": spec.task_id,
         "language": lang,
         "mode": used_mode,
+        "test_quality": quality,
+        "functional_evidence": False,
         "test_file": rel_test,
         "test_code": code,
         "functions_covered": [f"{s['module']}.{s['function']}" for s in signatures],
