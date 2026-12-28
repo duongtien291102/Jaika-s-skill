@@ -157,10 +157,33 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _verify_v3(args):
+    import json
+    from .alpha.core import run
+
+    try:
+        result = run(Path(args.folder), args.registry, profile=args.profile, seed=args.seed, require_job=args.require_job)
+    except (OSError, ValueError, TypeError, RecursionError):
+        print("Invalid registry or verification inputs", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    print(json.dumps(result, ensure_ascii=True, indent=2))
+    return {"PASS": 0, "FAIL": 1}.get(result["gate"], 2)
+
+
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8()
     parser = argparse.ArgumentParser(prog="rattel-verify", description="Rattle-style Python contract verifier & API server.")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_v3 = sub.add_parser("verify-v3", help="Run Alpha 1 obligations; JSON evidence v2")
+    p_v3.add_argument("folder")
+    p_v3.add_argument("--registry", required=True)
+    p_v3.add_argument("--profile", choices=["STANDARD", "DEEP"], default="STANDARD")
+    p_v3.add_argument("--seed", type=int, default=42)
+    p_v3.add_argument("--require-job", action="store_true")
+    p_v3.set_defaults(func=_verify_v3)
 
     p_check = sub.add_parser("check", help="Kiểm tra hợp đồng @contract bằng phân tích tĩnh AST.")
     p_check.add_argument("paths", nargs="*", help="File hoặc thư mục .py cần kiểm tra.")

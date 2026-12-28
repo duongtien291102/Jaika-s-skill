@@ -933,6 +933,59 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 self._send_json(400, {"error": f"Invalid JSON: {exc.msg}"})
                 return
 
+            if self.path in ("/api/v3/verify", "/api/v3/verify-stream"):
+                from .alpha.core import run
+                from .alpha.transport import options
+                try:
+                    settings = options(data)
+                    folder = data.get("folder")
+                    if folder is not None and not isinstance(folder, str):
+                        raise ValueError("Invalid folder")
+                    target = _validate_folder(folder) if folder else workspace_root
+                except (ValueError, OSError, TypeError):
+                    self._send_json(400, {"error": "Invalid verification request"})
+                    return
+                if self.path == "/api/v3/verify":
+                    try:
+                        result = run(target, data["registry"], **settings)
+                    except (ValueError, OSError, TypeError, RecursionError):
+                        self._send_json(400, {"error": "Invalid registry or verification inputs"})
+                        return
+                    self._send_json(200, result)
+                    return
+
+                job_id = uuid.uuid4().hex
+                job = {"cancelled": False, "alpha": True, "folder": str(target), "start_time": time.monotonic()}
+                self.send_response(200)
+                self._apply_cors()
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+
+                def send(event, payload):
+                    try:
+                        line = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=True)}\n\n"
+                        self.wfile.write(line.encode("utf-8"))
+                        self.wfile.flush()
+                    except OSError:
+                        job["cancelled"] = True
+
+                with _JOBS_LOCK:
+                    _JOBS[job_id] = job
+                try:
+                    send("job", {"job_id": job_id})
+                    result = run(target, data["registry"], cancelled=lambda: job["cancelled"],
+                                 progress=send, **settings)
+                    send("done", result)
+                except (OSError, ValueError, TypeError, RecursionError):
+                    send("error", {"error": "Invalid registry or verification inputs"})
+                finally:
+                    with _JOBS_LOCK:
+                        _JOBS.pop(job_id, None)
+                return
+
             if self.path == "/api/verify-snippet":
                 start = time.perf_counter()
                 source = str(data.get("source") or "")
@@ -1054,6 +1107,9 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         return
                     job["cancelled"] = True
                     proc = job.get("proc")
+                if job.get("alpha"):
+                    self._send_json(200, {"cancelled": True, "job_id": job_id})
+                    return
                 if proc is None or proc.poll() is not None:
                     self._send_json(200, {"cancelled": False, "already_finished": True, "job_id": job_id, "killed_pids": []})
                     return
