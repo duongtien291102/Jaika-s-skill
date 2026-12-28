@@ -7,3 +7,23 @@ build/
 dist/
 *.egg-info/
 .agents/active_scope.json
+
+# Test & coverage caches
+.hypothesis/
+.coverage
+htmlcov/
+coverage.xml
+
+# Local temp, logs & IDE
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
