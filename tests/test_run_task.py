@@ -115,6 +115,18 @@ class TestRunTaskAndToken(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_legacy_or_incomplete_response_cannot_pass(self):
+        from ns_harness.task_runner import call_rattel_contract_verify
+        for gate in (None, "INCOMPLETE"):
+            with self.subTest(gate=gate), mock.patch("urllib.request.urlopen") as http:
+                http.return_value.__enter__.return_value.read.return_value = json.dumps(
+                    {"passed": True, "quality_gate": gate}).encode()
+                with mock.patch("ns_harness.task_runner.ensure_session_token", return_value="fixture"):
+                    report, error = call_rattel_contract_verify(task_id="example", spec_hash="fixture",
+                                                              workspace_root=Path.cwd())
+                self.assertIsNone(error)
+                self.assertFalse(report["passed"])
+
     def test_run_task_calls_rattel_with_bearer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
@@ -134,7 +146,7 @@ class TestRunTaskAndToken(unittest.TestCase):
                 encoding="utf-8",
             )
             fake_resp = mock.MagicMock()
-            fake_resp.read.return_value = json.dumps({"passed": True, "spec_hash_matched": True}).encode("utf-8")
+            fake_resp.read.return_value = json.dumps({"passed": True, "quality_gate": "PASS", "spec_hash_matched": True}).encode("utf-8")
             fake_resp.__enter__.return_value = fake_resp
 
             server = srv.create_server(host="127.0.0.1", port=0, workspace_root=ws)

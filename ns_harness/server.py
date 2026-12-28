@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import os
+import platform
 import secrets
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -28,6 +31,30 @@ from .policy import (
 )
 from .task_runner import ensure_session_token, list_workspace_specs, run_isolated_simulation, run_task
 from .verifier import run_verification
+
+
+@functools.lru_cache(maxsize=1)
+def _probe_runtime() -> dict[str, Any]:
+    """Auto-negotiate local runtime tool versions once per server process."""
+    def _ver(cmd: list[str]) -> str | None:
+        if not shutil.which(cmd[0]):
+            return None
+        try:
+            out = subprocess.check_output(cmd, text=True, stderr=subprocess.STDOUT, timeout=3)
+            return out.strip().splitlines()[0][:80] if out.strip() else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    node_ver = _ver(["node", "--version"])
+    git_ver = _ver(["git", "--version"])
+    return {
+        "python_version": platform.python_version(),
+        "node_available": node_ver is not None,
+        "node_version": node_ver,
+        "git_available": git_ver is not None,
+        "git_version": git_ver,
+        "features": ["spec_lock", "integrity_check", "run_task", "demo_simulation"],
+    }
 
 
 def pick_folder_dialog(initial_dir: Path | None = None) -> tuple[str | None, str | None]:
@@ -187,7 +214,12 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path == "/api/health":
-                self._send_json(200, {"status": "ok", "service": "haness_be", "version": "0.1.0"})
+                self._send_json(200, {
+                    "status": "ok",
+                    "service": "haness_be",
+                    "version": "0.1.0",
+                    "runtime": _probe_runtime(),
+                })
                 return
             if self.path == "/api/state":
                 current_root: Path = state["workspace_root"]

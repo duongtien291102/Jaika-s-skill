@@ -64,6 +64,38 @@ class TestCodingSandbox(unittest.TestCase):
             self.assertTrue(sb.write_file("secrets/token.txt", "abc").startswith("DENIED:"))
             self.assertTrue(sb.write_file("../escape.py", "bad").startswith("DENIED:"))
 
+    def test_overlap_still_blocked_by_sandbox(self) -> None:
+        """When allowed_paths overlaps test_files (e.g. Go/C# same folder), runtime guard MUST refuse test edits."""
+        from ns_harness.policy import ActiveScope, save_active_scope
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "src" / "math.go").write_text("package src\nfunc Add(a, b int) int { return a + b }\n", encoding="utf-8")
+            (root / "src" / "math_test.go").write_text("package src\n// original test\n", encoding="utf-8")
+            save_active_scope(
+                root,
+                ActiveScope(
+                    task="go-overlap-guard",
+                    allowed_paths=["src/*.go"],
+                    test_files=["src/math_test.go"],
+                    forbidden_files=[".env"],
+                    spec_hash="b" * 64,
+                    spec_locked=True,
+                ),
+            )
+            sb = CodingSandbox(root)
+            # CRITICAL: test_files checked BEFORE allowed_paths -> DENIED
+            res_edit = sb.replace_in_file("src/math_test.go", "// original test", "// hacked")
+            self.assertTrue(res_edit.startswith("DENIED:"))
+            self.assertIn("test_files", res_edit)
+            res_write = sb.write_file("src/math_test.go", "// overwritten\n")
+            self.assertTrue(res_write.startswith("DENIED:"))
+            self.assertIn("test_files", res_write)
+            self.assertEqual((root / "src" / "math_test.go").read_text(encoding="utf-8"), "package src\n// original test\n")
+            # Sanity: non-test file in same directory is still allowed
+            self.assertTrue(sb.replace_in_file("src/math.go", "a + b", "a + b + 0").startswith("OK:"))
+
 
 if __name__ == "__main__":
     unittest.main()

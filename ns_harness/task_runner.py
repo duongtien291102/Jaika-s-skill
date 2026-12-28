@@ -100,7 +100,9 @@ def call_rattel_contract_verify(
     )
     try:
         with urllib.request.urlopen(req, timeout=min(timeout_s, 600)) as resp:
-            return json.loads(resp.read().decode("utf-8")), None
+            report = json.loads(resp.read().decode("utf-8"))
+            report["passed"] = report.get("quality_gate") == "PASS" and report.get("passed") is True
+            return report, None
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")
         return None, f"HTTP {exc.code}: {err_body}"

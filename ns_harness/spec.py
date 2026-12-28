@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -169,8 +170,18 @@ def _check_patterns(key: str, patterns: Any) -> tuple[str, ...]:
     return tuple(result)
 
 
-def _globs_overlap(allowed_paths: tuple[str, ...], test_files: tuple[str, ...]) -> bool:
-    """Conservative overlap check between allowed_paths and test_files."""
+_LOGGER = logging.getLogger(__name__)
+
+
+def _find_broad_wildcard(allowed_paths: tuple[str, ...]) -> str | None:
+    for pat in allowed_paths:
+        if pat.strip() in ("*", "**", "**/*"):
+            return pat
+    return None
+
+
+def _find_overlap_example(allowed_paths: tuple[str, ...], test_files: tuple[str, ...]) -> str | None:
+    """Return a sample overlapping path between allowed_paths and test_files, or None."""
     samples: list[str] = []
     for pat in test_files:
         base = pat.rstrip("/*")
@@ -182,15 +193,18 @@ def _globs_overlap(allowed_paths: tuple[str, ...], test_files: tuple[str, ...]) 
             samples.append("test.py")
 
     for pat in allowed_paths:
-        if pat in ("*", "**", "**/*"):
-            return True
         for sample in samples:
             if match_glob(sample, pat):
-                return True
+                return sample
         for tpat in test_files:
             if pat == tpat:
-                return True
-    return False
+                return tpat
+    return None
+
+
+def _globs_overlap(allowed_paths: tuple[str, ...], test_files: tuple[str, ...]) -> bool:
+    """Conservative overlap check between allowed_paths and test_files."""
+    return bool(_find_broad_wildcard(allowed_paths) or _find_overlap_example(allowed_paths, test_files))
 
 
 def load_spec(spec_path: Path, workspace_root: Path) -> TaskSpec:
@@ -228,10 +242,22 @@ def load_spec(spec_path: Path, workspace_root: Path) -> TaskSpec:
     test_files = _check_patterns("test_files", raw.get("test_files"))
     forbidden_files = _check_patterns("forbidden_files", raw.get("forbidden_files"))
 
-    if _globs_overlap(allowed_paths, test_files):
+    broad_pat = _find_broad_wildcard(allowed_paths)
+    if broad_pat is not None:
         raise SpecValidationError(
-            "allowed_paths overlaps test_files (or is overly broad '*' / '**/*'); AI must not modify tests."
+            f"allowed_paths contains overly broad wildcard {broad_pat!r}; specify narrower paths."
         )
+
+    warnings: list[str] = []
+    overlap_example = _find_overlap_example(allowed_paths, test_files)
+    if overlap_example is not None:
+        msg = (
+            f"allowed_paths và test_files overlap (ví dụ {overlap_example}). "
+            "Test files sẽ không bị AI sửa vì integrity/sandbox chặn ở tầng thực thi. "
+            "Pattern match chung vẫn được phép; guard là final defense."
+        )
+        warnings.append(msg)
+        _LOGGER.warning("%s", msg)
 
     budget_raw = raw.get("budget") or {}
     if not isinstance(budget_raw, dict):
@@ -268,7 +294,6 @@ def load_spec(spec_path: Path, workspace_root: Path) -> TaskSpec:
     requires = _parse_contracts("requires")
     ensures = _parse_contracts("ensures")
 
-    warnings: list[str] = []
     raw_invariants = raw.get("invariants") or []
     if not isinstance(raw_invariants, list):
         raise SpecValidationError("spec.invariants must be a list.")

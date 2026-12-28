@@ -308,7 +308,7 @@ class DualModelHarness:
 
             # Phase 2 & 3: Hydrogen executes + 0-token verification loop with Carbon escalation.
             hydrogen_messages: list[dict[str, Any]] = [
-                {"role": "user", "content": f"Execute plan strictly inside scope:\n{plan.to_compact_prompt()}"}
+                {"role": "user", "content": f"Task and evidence:\n{task}\nExecute plan strictly inside scope:\n{plan.to_compact_prompt()}"}
             ]
             hydrogen_failures = 0
             tools = self.sandbox.tool_schemas()

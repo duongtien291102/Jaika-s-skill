@@ -32,7 +32,7 @@ class GeminiRESTBackend:
         effective_model = override or model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{effective_model}:generateContent?key={self.api_key}"
+            f"{effective_model}:generateContent"
         )
         contents = [
             {"role": "model" if m.get("role") == "assistant" else "user", "parts": [{"text": str(m.get("content", ""))}]}
@@ -49,7 +49,7 @@ class GeminiRESTBackend:
         req = urllib.request.Request(
             url,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=60) as resp:
