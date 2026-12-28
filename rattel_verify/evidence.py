@@ -36,7 +36,7 @@ def identity(root, hashes, functions, config):
             return None
     return dict(run_id=uuid.uuid4().hex, project=str(root), engine_version="rattel-evidence/1",
                 git_commit=git("rev-parse","HEAD"), working_tree=git("status","--porcelain","--untracked-files=normal"),
-                source_fingerprint=digest(hashes), contract_fingerprint=digest([
+                source_fingerprint=digest(hashes), file_sha256=hashes, contract_fingerprint=digest([
                     (f["identity"], f["contract_hash"]) for f in functions]), configuration=config)
 
 
@@ -62,7 +62,37 @@ def gate(report):
     return "PASS" if test=="PASS" else "FAIL"
 
 
+def proof_scope(fn):
+    fields = (("function", "Hàm"), ("verified_properties", "Thuộc tính đã chứng minh"),
+              ("preconditions", "Điều kiện trước"), ("postconditions", "Điều kiện sau"),
+              ("input_domain", "Miền đầu vào"), ("assumptions", "Giả định"),
+              ("solver_result", "Solver"), ("unsupported_behaviors", "Ngoài mô hình"),
+              ("counterexample", "Phản ví dụ"), ("limitations", "Giới hạn"))
+    return "\n".join(label + ": " + json.dumps(fn[key], ensure_ascii=False)
+                     for key, label in fields if fn.get(key) not in (None, [], {}, ""))
+
+
 def apply_gate(report):
+    items = report.get("items", [])
+    def engine(scope):
+        kinds = {item["kind"] for item in items if item.get("scope") == scope}
+        if "fail" in kinds:
+            return "FAIL"
+        if "timeout" in kinds:
+            return "TIMEOUT"
+        if kinds == {"pass"}:
+            return "PASS"
+        return "INCOMPLETE" if kinds else "NOT_RUN"
+
+    report["contract_status"] = engine("contract")
+    if report.get("total_violations"):
+        report["contract_status"] = "FAIL"
+    elif report.get("spec_evaluation", {}).get("status") == "PROVEN":
+        report["contract_status"] = "PROVEN"
+    elif report.get("total_contracted_functions") and report["contract_status"] == "NOT_RUN":
+        report["contract_status"] = "AST_ONLY"
+    report["fuzz_status"] = engine("fuzz")
+    report["pbt_status"] = engine("pbt")
     verdict = gate(report)
     report["quality_gate"] = verdict
     report["passed"] = verdict == "PASS"

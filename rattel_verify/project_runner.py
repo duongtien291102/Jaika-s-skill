@@ -525,6 +525,8 @@ def collect_proofs(source, rel, proof_functions, items, *, solver_ms=2000, trust
         detail = fn["detail"]
         if fn["counterexample"] is not None:
             detail += "\nPhản ví dụ: " + json.dumps(fn["counterexample"], ensure_ascii=False)
+        from .evidence import proof_scope
+        detail += "\n" + proof_scope(fn)
         items.append(dict(scope="z3", kind=kind, file=rel, title=f"{rel}:{fn['lineno']} · {fn['function']} · {status}", detail=detail))
 
 
@@ -698,7 +700,7 @@ def _inspect_project(
         trusted_replay=trusted_replay, python_executable=python_executable))
     final_files, final_manifests, _ = inventory_project(root)
     if (files != final_files or manifests != final_manifests or
-            initial_snapshot != evidence.snapshot(root, tracked)):
+            initial_snapshot != evidence.snapshot(root, tracked_inputs(root, final_files, final_manifests))):
         report["incomplete_reason"] = "SOURCE_CHANGED_DURING_RUN"
     report["evidence"]["runner_versions"] = evidence.runner_versions(root, items)
     report["evidence"]["trusted_at_start"] = trusted_at_start
@@ -760,6 +762,8 @@ def inspect_project(folder, *, profile=None, budget=None, cancel=None, **options
         if acquired:
             governor.slot.release()
         governor.active.reset(token)
+    if "contract_status" not in report:
+        evidence.apply_gate(report)
     report["resources"] = control.stats()
     report["profile"] = selected
     report["evidence"]["configuration"].update(profile=selected, budget=limits)

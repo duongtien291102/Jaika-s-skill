@@ -71,6 +71,32 @@ def save_pricing_diff(before_id, after_id, before, after, provenance):
     Path(out.name).replace(path)
 
 
+def evidence_state(data):
+    from .project_runner import inventory_project, tracked_inputs
+    from .evidence import snapshot
+    evidence = data.get("evidence") or {}
+    recorded = evidence.get("file_sha256")
+    if not isinstance(recorded, dict) or not data.get("root"):
+        return "UNVERIFIED"
+    root = Path(data["root"])
+    if not root.is_dir():
+        return "UNAVAILABLE"
+    try:
+        files, manifests, _ = inventory_project(root)
+        current = snapshot(root, tracked_inputs(root, files, manifests))
+        if current != recorded or None in recorded.values():
+            return "STALE"
+        spec = evidence.get("spec_sha256", {})
+        for rel, expected in spec.items():
+            if not expected or not (root / rel).resolve().is_relative_to(root.resolve()):
+                return "UNVERIFIED"
+            if snapshot(root, [rel]) != {rel: expected}:
+                return "STALE"
+        return "CURRENT"
+    except (ValueError, OSError):
+        return "UNAVAILABLE"
+
+
 def list_reports(history_dir: Path | None = None, limit: int = 20) -> list[dict[str, Any]]:
     """Return compact summaries of the most recent saved verification reports."""
     target_dir = history_dir or DEFAULT_HISTORY_DIR
@@ -89,11 +115,17 @@ def list_reports(history_dir: Path | None = None, limit: int = 20) -> list[dict[
             continue
         summaries.append({
             "id": item.stem,
+            "evidence_state": evidence_state(data),
             "project": data.get("project", ""),
             "root": data.get("root", ""),
             "date": data.get("date", ""),
             "passed": bool(data.get("passed", False)),
             "test_status": data.get("test_status"),
+            "contract_status": data.get("contract_status"),
+            "fuzz_status": data.get("fuzz_status"),
+            "pbt_status": data.get("pbt_status"),
+            "source_fingerprint": (data.get("evidence") or {}).get("source_fingerprint"),
+            "spec_hash": data.get("spec_hash"),
             "proof_status": (data.get("smt") or {}).get("status"),
             "proof_counts": (data.get("smt") or {}).get("counts"),
             "quality_gate": data.get("quality_gate"),

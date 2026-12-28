@@ -96,7 +96,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     else:
         print(
             f"Project: {report['project']} | {report['quality_gate']} | "
-            f"Tests: {report['test_status']} | Z3: {report['smt']['status']} | {report['source_files']} files | {len(report['excluded_sensitive'])} sensitive excluded | "
+            f"Tests: {report['test_status']} | Contract: {report.get('contract_status','NOT_RUN')} | Fuzz: {report.get('fuzz_status','NOT_RUN')} | PBT: {report.get('pbt_status','NOT_RUN')} | Z3: {report['smt']['status']} | {report['source_files']} files | {len(report['excluded_sensitive'])} sensitive excluded | "
             f"{report['total_violations']} contract violations | {report['elapsed_ms']} ms"
         )
         for item in report["items"]:
@@ -141,7 +141,7 @@ def _cmd_history(args: argparse.Namespace) -> int:
         return 0
     for row in rows:
         status = row.get("quality_gate") or "LEGACY_UNVERIFIED"
-        print(f"  {row['id']} | {status} | Tests: {row.get('test_status')} | Z3: {row.get('proof_status')} | {row['project']} | files={row['source_files']} | viol={row['total_violations']}")
+        print(f"  {row['id']} | {status} | Tests: {row.get('test_status')} | Contract: {row.get('contract_status')} | Fuzz: {row.get('fuzz_status')} | PBT: {row.get('pbt_status')} | Evidence: {row.get('evidence_state')} | Z3: {row.get('proof_status')} | {row['project']} | files={row['source_files']} | viol={row['total_violations']}")
     return 0
 
 

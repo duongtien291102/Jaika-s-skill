@@ -46,6 +46,14 @@ class SpecGateRegression(unittest.TestCase):
                 self.assertEqual(list_reports(history_dir)[0]["spec_evaluation"], expected)
                 saved = json.loads(Path(result["report_path"]).read_text(encoding="utf-8"))
                 self.assertEqual(saved["spec_evaluation"], expected)
+                from rattel_verify.history import evidence_state
+                import hashlib
+                hashes = result["inspect_report"]["evidence"]["file_sha256"]
+                self.assertEqual(hashes["tests/test_math.py"], hashlib.sha256((root/"tests/test_math.py").read_bytes()).hexdigest())
+                self.assertEqual(saved["evidence"]["file_sha256"], hashes)
+                self.assertEqual(evidence_state(saved), "CURRENT")
+                (root/"specs/audit.json").write_text("{}")
+                self.assertEqual(evidence_state(saved), "STALE")
             finally:
                 server.shutdown()
                 server.server_close()

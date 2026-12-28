@@ -590,6 +590,42 @@ def prove_source_smt(
             shadowed.add(binding.name)
         elif isinstance(binding, ast.MatchMapping):
             shadowed.add(binding.rest)
+    # Only imports from the contract package and undecorated, inert definitions
+    # are modeled at module load. Any other initializer can change bindings.
+    def inert_module_statement(stmt):
+        if isinstance(stmt, ast.ImportFrom):
+            return stmt.level == 0 and stmt.module in ("rattel_verify", "rattel_verify.contracts", "__future__") and all(
+                a.name in ("contract", "annotations") and not a.asname for a in stmt.names)
+        if isinstance(stmt, ast.Expr):
+            return isinstance(stmt.value, ast.Constant)
+        if isinstance(stmt, ast.Pass):
+            return True
+        if not isinstance(stmt, ast.FunctionDef):
+            return False
+        if any(not _is_contract_decorator(dec) for dec in stmt.decorator_list):
+            return False
+        # Only lambda bodies are delayed until the predicate is called. A
+        # predicate factory or a decorator argument may execute at definition time.
+        for dec in stmt.decorator_list:
+            if not isinstance(dec, ast.Call) or dec.args:
+                return False
+            for kw in dec.keywords:
+                if any(isinstance(n, (ast.NamedExpr, ast.Await, ast.Yield, ast.YieldFrom,
+                                      ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
+                       for n in ast.walk(kw.value)):
+                    return False
+                if isinstance(kw.value, ast.Lambda):
+                    if kw.value.args.defaults or any(kw.value.args.kw_defaults):
+                        return False
+                elif not isinstance(kw.value, (ast.Tuple, ast.List, ast.Constant, ast.Name)):
+                    return False
+        if stmt.args.defaults or any(stmt.args.kw_defaults):
+            return False
+        return not any(isinstance(n, (ast.Call, ast.NamedExpr, ast.Await))
+                       for a in [stmt.returns, *(arg.annotation for arg in stmt.args.args)]
+                       if a for n in ast.walk(a))
+
+    unsafe_initialization = not all(inert_module_statement(stmt) for stmt in tree.body)
     results: list[dict[str, Any]] = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -600,12 +636,20 @@ def prove_source_smt(
                 started = time.perf_counter()
                 bindings = shadowed | {n.arg for n in ast.walk(node) if isinstance(n, ast.arg)}
                 calls = {n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-                if isinstance(node, ast.AsyncFunctionDef):
+                if len(node.decorator_list) != 1 or getattr(node, "type_params", None):
+                    results.append(dict(function=node.name, lineno=node.lineno, status="UNSUPPORTED",
+                                        detail="unmodeled decorator composition or generic binding",
+                                        counterexample=None, elapsed_ms=0))
+                elif isinstance(node, ast.AsyncFunctionDef):
                     results.append(dict(function=node.name, lineno=node.lineno, status="UNSUPPORTED",
                                         detail="async contract not modeled", counterexample=None, elapsed_ms=0))
                 elif calls & {"min", "max", "abs"} and ("*" in bindings or bindings & calls & {"min", "max", "abs"}):
                     results.append(dict(function=node.name, lineno=node.lineno, status="UNSUPPORTED",
                                         detail="shadowed builtin", counterexample=None, elapsed_ms=0))
+                elif node not in tree.body or unsafe_initialization:
+                    results.append(dict(function=node.name, lineno=node.lineno, status="UNSUPPORTED",
+                                        detail="unmodeled module initialization or nested binding",
+                                        counterexample=None, elapsed_ms=0))
                 elif not is_z3_available():
                     results.append(dict(function=node.name, lineno=node.lineno, status="UNVERIFIED",
                                         detail="Missing z3-solver", counterexample=None, elapsed_ms=0))

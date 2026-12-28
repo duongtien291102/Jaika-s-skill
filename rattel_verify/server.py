@@ -755,7 +755,8 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 kinds = [item["kind"] for item in items if item["scope"] == "command"]
                 report["test_status"] = "TIMEOUT" if job_entry["timed_out"] else "FAIL" if "fail" in kinds else ("PASS" if kinds and all(k=="pass" for k in kinds) else "INCOMPLETE")
                 report["smt"] = dict(**proof_summary(proof_functions, available=is_z3_available()), functions=proof_functions)
-                if snapshot(target,tracked) != initial_snapshot:
+                final_files, final_manifests, _ = inventory_project(target)
+                if snapshot(target,tracked_inputs(target,final_files,final_manifests)) != initial_snapshot:
                     report["incomplete_reason"] = "SOURCE_CHANGED_DURING_RUN"
                 from .evidence import generated_test_markers
                 report["generated_tests_pending_review"] = list(generated_test_markers(target, files))
@@ -874,6 +875,18 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 persist = bool(data.get("persist_history", True))
                 inspect_rep = inspect_project(target, run_tests=run_tests, run_fuzz=run_fuzz, persist_history=False)
                 inspect_rep["spec_hash"] = current_hash
+                from .evidence import snapshot
+                if not spec_path.is_relative_to(target):
+                    self._send_json(400, {"error":"Spec outside workspace"})
+                    return
+                spec_rel = spec_path.relative_to(target).as_posix()
+                inspect_rep["evidence"]["spec_sha256"] = snapshot(target, [spec_rel])
+                try:
+                    latest = json.loads(spec_path.read_text(encoding="utf-8-sig"))
+                    if not isinstance(latest, dict) or _compute_spec_canonical_hash(latest) != current_hash:
+                        inspect_rep["incomplete_reason"] = "SPEC_CHANGED_DURING_RUN"
+                except (OSError, ValueError):
+                    inspect_rep["incomplete_reason"] = "SPEC_CHANGED_DURING_RUN"
                 from .spec_checks import evaluate
                 from .evidence import apply_gate
                 evaluation = evaluate(target, raw_spec, inspect_rep)
@@ -884,7 +897,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         inspect_rep.setdefault("incomplete_reason", evaluation["status"])
                     inspect_rep["items"].append(dict(scope="contract", kind="fail" if violated else "skip",
                                                      file=spec_path.name, title="Haness spec", detail=evaluation["status"]))
-                    apply_gate(inspect_rep)
+                apply_gate(inspect_rep)
                 report_path = ""
                 if persist:
                     from .history import save_report
