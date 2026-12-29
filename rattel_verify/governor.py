@@ -20,6 +20,13 @@ class BudgetExceeded(Exception):
     pass
 
 
+class RequiredChildFailed(Exception):
+    """The supported adapter's required subprocess could not complete."""
+
+
+MEMORY_ERROR_EXIT = 86
+
+
 @dataclass
 class Budget:
     seconds: float = 300
@@ -29,6 +36,8 @@ class Budget:
     cancel: object = None
     started: float = field(default_factory=time.monotonic)
     peak_bytes: int = 0
+    strict_children: bool = False
+    child_failure: str | None = None
 
     def check(self):
         if self.cancel and self.cancel():
@@ -43,7 +52,8 @@ class Budget:
                     memory_budget_mb=self.memory_mb, concurrency=1)
 
 
-def run(cmd, *, input=None, timeout=120, cwd=None, env=None, encoding="utf-8", **options):
+def run(cmd, *, input=None, timeout=120, cwd=None, env=None, encoding="utf-8",
+        memory_error_exit=None, **options):
     budget = active.get()
     if budget is None:
         return subprocess.run(cmd, input=input, timeout=timeout, cwd=cwd, env=env, encoding=encoding, **options)
@@ -104,6 +114,12 @@ def run(cmd, *, input=None, timeout=120, cwd=None, env=None, encoding="utf-8", *
                     child.kill()
                 except psutil.NoSuchProcess:
                     pass
+        if budget.strict_children and proc.returncode:
+            if memory_error_exit is not None and proc.returncode == memory_error_exit:
+                budget.child_failure = "RESOURCE_LIMIT"
+                raise BudgetExceeded("CHILD_MEMORY_ERROR")
+            budget.child_failure = "ERROR"
+            raise RequiredChildFailed("REQUIRED_CHILD_FAILED")
         stdout.seek(0)
         stderr.seek(0)
         return subprocess.CompletedProcess(cmd, proc.returncode, stdout.read().decode(encoding,"replace"),

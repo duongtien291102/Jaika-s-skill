@@ -77,19 +77,26 @@ def dispatch(request):
 def main(raw):
     from .runner import OUTPUT_LIMIT
     from .. import governor
+    budget = governor.Budget(output_bytes=OUTPUT_LIMIT, task_seconds=120, strict_children=True)
     try:
         request = json.loads(raw)
-        token = governor.active.set(governor.Budget(output_bytes=OUTPUT_LIMIT, task_seconds=120))
+        token = governor.active.set(budget)
         try:
             result = dispatch(request)
         finally:
             governor.active.reset(token)
     except governor.BudgetExceeded as exc:
-        result = {"execution": "TIMEOUT" if "TIMEOUT" in str(exc) else "RESOURCE_LIMIT", "reason": str(exc)}
+        status = "TIMEOUT" if "TIMEOUT" in str(exc) else "RESOURCE_LIMIT"
+        result = {"execution": "CANCELLED" if str(exc) == "CANCELLED" else status, "reason": str(exc)}
+    except governor.RequiredChildFailed:
+        result = {"execution": "ERROR", "reason": "REQUIRED_CHILD_FAILED"}
     except MemoryError:
         result = {"memory_error": True}
     except Exception:
         result = {"execution": "ERROR", "reason": "ADAPTER_ERROR"}
+    if budget.child_failure:
+        result = {"execution": budget.child_failure, "reason":
+                  "CHILD_MEMORY_ERROR" if budget.child_failure == "RESOURCE_LIMIT" else "REQUIRED_CHILD_FAILED"}
     try:
         output = json.dumps(result, ensure_ascii=True, allow_nan=False)
     except (TypeError, ValueError):

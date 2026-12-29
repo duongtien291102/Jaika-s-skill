@@ -310,6 +310,7 @@ def _safe_repr(val):
     except Exception:
         return "<unrepr>"
 
+strict_child = payload.get("strict_child", False)
 loaded_mods = {}
 total_cases = 0
 passed_cases = 0
@@ -346,7 +347,9 @@ for idx, t in enumerate(targets):
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)
                 loaded_mods[rel] = mod
-        except Exception:
+        except Exception as exc:
+            if strict_child and isinstance(exc, MemoryError):
+                sys.exit(86)
             loaded_mods[rel] = None
 
     mod = loaded_mods.get(rel)
@@ -373,6 +376,8 @@ for idx, t in enumerate(targets):
             fn(**kwargs)
             passed_cases += 1
         except Exception as exc:
+            if strict_child and isinstance(exc, MemoryError):
+                sys.exit(86)
             cls_name = type(exc).__name__
             msg = str(exc)
             if cls_name == "ContractViolationError":
@@ -452,10 +457,13 @@ def fuzz_project(
             "elapsed_ms": round((time.perf_counter() - start) * 1000, 2),
         }
 
+    budget = governor.active.get()
+    strict_child = bool(budget and budget.strict_children)
     stdin_payload = json.dumps({
         "root": str(root),
         "targets": targets,
         "max_cases": max(1, min(int(max_cases), 200)),
+        "strict_child": strict_child,
         "seed": int(seed),
     })
 
@@ -471,6 +479,7 @@ def fuzz_project(
             errors="replace",
             timeout=timeout_s,
             check=False,
+            memory_error_exit=governor.MEMORY_ERROR_EXIT if strict_child else None,
         )
     except subprocess.TimeoutExpired:
         return {

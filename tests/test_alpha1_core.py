@@ -44,7 +44,7 @@ def fixture(root, *, bad=False, provenance="USER_CONFIRMED", cap="smt"):
 
 class GatePolicy(unittest.TestCase):
     def test_matrix(self):
-        verified = dict(applicable=True, required=True, execution="COMPLETE", verdict="VERIFIED",
+        verified = dict(capability="smt", applicable=True, required=True, execution="COMPLETE", verdict="VERIFIED",
                         evidence_type="FORMAL_PROOF", oracle_approved=True, valid=True)
         optional_fail = dict(verified,required=False,verdict="VIOLATED",evidence_type="FORMAL_COUNTEREXAMPLE")
         rows = [
@@ -224,6 +224,47 @@ class AlphaExecution(unittest.TestCase):
                 server.server_close()
                 thread.join()
 
+    @unittest.skipUnless(os.name == "nt", "Windows runtime adapter")
+    def test_required_child_failure_and_resource_status(self):
+        for cap, name, code, status in (
+            ("unittest", "test_case.py",
+             "import unittest\nclass Case(unittest.TestCase):\n def test_case(self): self.fail('control')\n",
+             "ERROR"),
+            ("fuzz", "app.py", "def sample(x: int): raise MemoryError()\n", "RESOURCE_LIMIT"),
+        ):
+            with self.subTest(cap=cap), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                doc = fixture(root, cap=cap)
+                (root / name).write_text(code, encoding="utf-8")
+                spec = json.loads((root / "spec.json").read_bytes())
+                mapping = spec["rules"]["inventory.add"]["1"]
+                mapping.update(fixture=name, executable_sha256=hashlib.sha256((root / name).read_bytes()).hexdigest())
+                raw = json.dumps(spec).encode()
+                (root / "spec.json").write_bytes(raw)
+                rule = doc["rules"][0]
+                rule["spec_hash"] = hashlib.sha256(raw).hexdigest()
+                rule["revision_hash"] = revision(rule)
+                doc["obligations"][0].update(fixture=name, rule_revision=rule["revision_hash"])
+                (root / "registry.json").write_text(json.dumps(doc), encoding="utf-8")
+                with patch.dict(os.environ, {"RATTEL_TRUSTED_PROJECT": td}):
+                    report = run(root, "registry.json")
+                self.assertEqual(report["gate"], "INCOMPLETE", report)
+                self.assertEqual(report["rows"][0]["execution"], status, report)
+
+    def test_runtime_adapter_cannot_qualify_formal_result(self):
+        from rattel_verify.alpha.adapters import FoundationAdapter
+
+        class InvalidAdapter(FoundationAdapter):
+            def execute(self, *args):
+                return "COMPLETE", {"verdict": "VERIFIED", "type": "FORMAL_PROOF"}, {}
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fixture(root, cap="ast")
+            result = run(root, "registry.json", adapter=InvalidAdapter())
+            self.assertEqual(result["gate"], "INCOMPLETE")
+            self.assertEqual(result["rows"][0]["reason"], "UNEXPECTED_ADAPTER_EVIDENCE")
+
     def test_boundary_and_legacy(self):
         from rattel_verify.alpha import core
         for file in Path(core.__file__).parent.glob("*.py"):
@@ -272,6 +313,11 @@ print(json.dumps(result))
         self.assertEqual(status, "COMPLETE")
         self.assertTrue(metrics["job_limit_applied"])
         if "pid" in output:
+            try:
+                child = psutil.Process(output["pid"])
+                child.wait(timeout=2)
+            except psutil.NoSuchProcess:
+                pass
             self.assertFalse(psutil.pid_exists(output["pid"]))
         else:
             self.assertEqual(output, {"winerror": 5})

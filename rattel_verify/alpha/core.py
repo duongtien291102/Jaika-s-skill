@@ -26,6 +26,7 @@ def authentic(evidence, context):
 
 def qualifies(row):
     return (row.get("execution") == "COMPLETE" and row.get("valid") and row.get("oracle_approved")
+            and row.get("capability") == "smt"
             and (row.get("verdict"), row.get("evidence_type")) in {
                 ("VERIFIED", "FORMAL_PROOF"), ("VIOLATED", "FORMAL_COUNTEREXAMPLE")})
 
@@ -186,6 +187,9 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 status, result, metrics = adapter.execute(plan, seconds, memory, cancelled, require_job)
                 if status == "COMPLETE":
                     status = result.get("execution", status)
+            if ob["capability"] != "smt" and (result.get("verdict") in ("VERIFIED", "VIOLATED")
+                  or result.get("type") in ("FORMAL_PROOF", "FORMAL_COUNTEREXAMPLE")):
+                status, result = "ERROR", {"reason": "UNEXPECTED_ADAPTER_EVIDENCE"}
             scope, witness = adapter.finalize(result)
             results[key] = {"schema_version": 2, "run_id": run_id, "obligation_id": key, "context_fingerprint": context,
                             "required": ob["required"], "applicable": ob["applicable"],
