@@ -18,7 +18,7 @@ PRIVATE_FIELDS = frozenset({"authorization", "set-cookie", "cookie", "token", "p
                             "credentials", "dsn", "connection_string", "api_key", "raw_response", "raw_body"})
 
 SENSITIVE_PATH_RE = re.compile(
-    r"(?:secret|credentials|service[._-]?account|firebase[._-]?config|private[._-]?key|\.env(?:\.|$)|\.min\.)",
+    r"(?:secret|credentials|connection[._-]?strings?|database[._-]?url|db[._-]?config|service[._-]?account|firebase[._-]?config|private[._-]?key|\.env(?:\.|$)|\.min\.)",
     re.IGNORECASE,
 )
 

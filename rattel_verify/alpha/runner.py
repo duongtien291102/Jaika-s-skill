@@ -42,6 +42,8 @@ def execute(request, seconds, memory_bytes, cancelled, require_job=False, bootst
         with tempfile.TemporaryDirectory(prefix="rattel-alpha-") as tmp, tempfile.TemporaryFile() as stdout:
             env = _build_safe_env()
             env.update(TEMP=tmp, TMP=tmp)
+            if request.get("privacy_mode") == "SYNTHETIC_TEST":
+                env.update(HOME=tmp, USERPROFILE=tmp, APPDATA=tmp, LOCALAPPDATA=tmp)
             proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", bootstrap, PACKAGE_ROOT],
                                     cwd=sys.base_prefix, env=env, stdin=subprocess.PIPE, stdout=stdout,
                                     stderr=subprocess.STDOUT, start_new_session=os.name != "nt",

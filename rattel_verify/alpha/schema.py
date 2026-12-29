@@ -5,7 +5,8 @@ import json
 import re
 
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\Z")
-BUSINESS = {"pbt", "stateful", "discovery"}
+INTEGRATION = {"http", "data_integrity", "authorization", "cross_service"}
+BUSINESS = {"pbt", "stateful", "discovery", *INTEGRATION}
 CAPABILITIES = {"ast", "contract", "smt", "unittest", "fuzz", *BUSINESS}
 MAX_INPUT = 2 * 1024 * 1024
 

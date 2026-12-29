@@ -112,11 +112,12 @@ def trace(value, actions, *, require_domain=True):
 
 def plan(spec, rule_id):
     keys = "schema_version initial actions reference invariants examples controls min_generated max_steps"
-    optional = [key for key in ("scenarios", "comparison") if isinstance(spec, dict) and key in spec]
+    optional = [key for key in ("scenarios", "comparison", "bindings") if isinstance(spec, dict) and key in spec]
     record(spec, " ".join([keys, *optional]))
     need(spec.get("comparison", "state_and_result") in ("invariants", "state", "state_and_result"),
          "Invalid comparison scope")
-    need(type(spec["schema_version"]) is int and spec["schema_version"] == 1, "Invalid STS version")
+    need(type(spec["schema_version"]) is int and spec["schema_version"] in (1, 2), "Invalid STS version")
+    need(("bindings" in spec) == (spec["schema_version"] == 2), "STS bindings require version 2")
     need(len(canonical(spec)) <= 64 * 1024 and isinstance(spec["initial"], dict), "Invalid STS size or initial state")
     bounded_data(spec["initial"])
     actions = spec["actions"]

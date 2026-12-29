@@ -1,4 +1,5 @@
 """Data-only Alpha 2 boundary. No provider or test-code execution."""
+import re
 from typing import Literal, TypedDict
 
 
@@ -29,6 +30,8 @@ def validate_draft(payload, action_domains):
     record(payload, "rule_ideas invariant_ideas scenario_ideas traces unit_cases")
     text = canonical(payload).decode("utf-8")
     need(len(text) <= 16384 and mask_secrets(text) == text, "Unsafe or oversized proposal")
+    need(not re.search(r"(?i)\b(?:sqlite3|ATTACH\s+DATABASE|SELECT\s+.+?\s+FROM)\b|[.]env\b", text),
+         "CONTEXT_EXPANSION_DENIED")
     for key in ("rule_ideas", "invariant_ideas", "scenario_ideas"):
         items = payload[key]
         need(isinstance(items, list) and len(items) <= 8, "Invalid idea list")

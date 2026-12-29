@@ -9,7 +9,7 @@ import sys
 import time
 
 from .business_spec import boolean, bounded_data, evaluate, plan, trace
-from .schema import canonical, need, read_input
+from .schema import INTEGRATION, canonical, need, read_input
 
 BRIDGE = ("import sys; sys.path.insert(0,sys.argv[1]); "
           "from rattel_verify.alpha.business_bridge import main; raise SystemExit(main())")
@@ -139,12 +139,20 @@ def run(request):
             or hashlib.sha256(read_input(root, request["fixture"])).hexdigest() != request["fixture_sha256"]):
         return {"execution": "STALE", "reason": "BUSINESS_INPUT_CHANGED"}
     spec = plan(json.loads(spec_raw.decode("utf-8-sig")), request["rule_id"])
+    integrated = request["capability"] in INTEGRATION
+    if integrated:
+        from .integration import target as integration_target, validate
+        manifest = validate(json.loads(read_input(root, request["fixture"]).decode("utf-8-sig")), spec["bindings"], spec)
+        budget = [time.monotonic() + request["seconds"], 48 if request["deep"] else 24]
+        open_target = lambda: integration_target(request, spec, manifest, budget)
+    else:
+        open_target = lambda: target(root, request["fixture"], request["fixture_sha256"])
     discovery = request["capability"] == "discovery"
     started = time.monotonic()
     if not discovery and not quality(spec):
         return {"execution": "NOT_RUN", "reason": "ORACLE_CONTROLS_FAILED"}
     try:
-        with target(root, request["fixture"], request["fixture_sha256"]) as invoke:
+        with open_target() as invoke:
             if discovery:
                 from .scenarios import expand
                 cases = expand(spec.get("scenarios", []), spec["actions"], spec["max_steps"]) or spec["examples"][:1]
@@ -157,7 +165,7 @@ def run(request):
         case = witness["trace"]
         if time.monotonic() - started < request["seconds"] - .5:
             try:
-                with target(root, request["fixture"], request["fixture_sha256"]) as invoke:
+                with open_target() as invoke:
                     counts = {inv["id"]: 0 for inv in spec["invariants"]}
                     replayed = compare(spec, case, reference(spec, case), invoke(spec["initial"], case), counts)
                 if replayed is not None and canonical(replayed) == canonical({k: v for k, v in witness.items() if k != "trace"}):
@@ -220,7 +228,7 @@ def evaluate_cases(request, spec, invoke):
         for case in {canonical(c): c for c in mandatory}.values():
             if inspect(case):
                 break
-        if not failing:
+        if not failing and request["capability"] not in INTEGRATION:
             actions = [st.fixed_dictionaries({"action": st.just(name), "args": st.fixed_dictionaries(
                        {key: st.sampled_from(values) for key, values in domains.items()})})
                        for name, domains in spec["actions"].items()]
@@ -247,6 +255,8 @@ def evaluate_cases(request, spec, invoke):
     if not done:
         return {"execution": "RESOURCE_LIMIT", "type": "OBSERVED_TEST", "scope": scope,
                 "reason": "GENERATION_BUDGET"}
-    if len(generated) < spec["min_generated"] or not all(coverage.values()):
+    enough = (len(cases) >= spec["bindings"]["min_cases"] if request["capability"] in INTEGRATION
+              else len(generated) >= spec["min_generated"])
+    if not enough or not all(coverage.values()):
         return {"type": "OBSERVED_TEST", "scope": scope, "reason": "COVERAGE_FLOOR_NOT_MET"}
     return {"verdict": "VERIFIED", "type": "BOUNDED_TEST", "scope": scope}

@@ -3,7 +3,7 @@ from importlib.metadata import PackageNotFoundError, version
 import sys
 
 from . import runner
-from .schema import BUSINESS
+from .schema import BUSINESS, INTEGRATION
 
 
 def package_version(name):
@@ -14,12 +14,12 @@ def package_version(name):
 
 
 class FoundationAdapter:
-    version = "foundation-adapter/2"
+    version = "foundation-adapter/3"
 
     def discover(self, root):
         # No stack detector, test runner, solver or project imports here.
         business = sys.platform == "win32" and package_version("hypothesis") is not None
-        return {"pbt": business, "stateful": business, "discovery": sys.platform == "win32",
+        return {**dict.fromkeys(INTEGRATION, sys.platform == "win32"), "pbt": business, "stateful": business, "discovery": sys.platform == "win32",
                 "ast": True, "contract": True, "smt": package_version("z3-solver") is not None,
                 "unittest": sys.platform == "win32", "fuzz": sys.platform == "win32",
                 "windows_job": sys.platform == "win32"}

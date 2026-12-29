@@ -10,7 +10,7 @@ import time
 import uuid
 
 from .adapters import FoundationAdapter, package_version
-from .schema import BUSINESS, canonical, digest, mapping_valid, need, read_input, record, validate
+from .schema import BUSINESS, INTEGRATION, canonical, digest, mapping_valid, need, read_input, record, validate
 
 MAX_FILES = 500
 PROFILE = {"STANDARD": 2048, "DEEP": 3072}
@@ -31,8 +31,8 @@ def qualifies(row):
     return (row.get("execution") == "COMPLETE" and row.get("valid") and row.get("oracle_approved")
             and (row.get("capability"), row.get("verdict"), row.get("evidence_type")) in {
                 ("smt", "VERIFIED", "FORMAL_PROOF"), ("smt", "VIOLATED", "FORMAL_COUNTEREXAMPLE"),
-                *((cap, "VERIFIED", "BOUNDED_TEST") for cap in ("pbt", "stateful")),
-                *((cap, "VIOLATED", "BOUNDED_COUNTEREXAMPLE") for cap in ("pbt", "stateful"))})
+                *((cap, "VERIFIED", "BOUNDED_TEST") for cap in {"pbt", "stateful", *INTEGRATION}),
+                *((cap, "VIOLATED", "BOUNDED_COUNTEREXAMPLE") for cap in {"pbt", "stateful", *INTEGRATION})})
 
 
 def gate(rows):
@@ -132,7 +132,13 @@ def prepare(root, registry_path):
         if ob["capability"] in BUSINESS:
             from .business_spec import plan
             plan(oracle, rule["id"])
-            need(ob["fixture"].endswith(".py"), "Expected Python business fixture")
+            if ob["capability"] in INTEGRATION:
+                from .integration import validate as validate_integration
+                need(oracle["schema_version"] == 2, "Expected STS integration binding")
+                validate_integration(read_json(root, ob["fixture"]), oracle["bindings"], oracle)
+            else:
+                need(oracle["schema_version"] == 1 and ob["fixture"].endswith(".py"),
+                     "Expected Python business fixture")
         else:
             validate_oracle(oracle)
         source = read_json(root, spec)
@@ -162,10 +168,15 @@ def prepare(root, registry_path):
 
 
 def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, cancelled=lambda: False,
-        progress=lambda event, payload: None, adapter=None, replay=None):
+        progress=lambda event, payload: None, adapter=None, replay=None, requested_privacy=None):
     from .. import governor
     from ..trust import trusted_project
-    from ..security import mask_secrets
+    from ..security import mask_secrets, minimize, privacy_mode
+    try:
+        selected_privacy = privacy_mode(requested_privacy)
+    except (ValueError, ImportError):
+        return {"schema_version": 2, "gate": "INCOMPLETE", "execution": "BLOCKED",
+                "reason": "PRIVACY_POLICY_INVALID", "rows": []}
 
     need(isinstance(profile, str) and profile in PROFILE and type(seed) is int and 0 <= seed <= 2**32 - 1
          and type(require_job) is bool, "Invalid execution options")
@@ -188,6 +199,7 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
         need(digest(input_registry) == digest(read_json(root, registry_path)), "Registry changed before dispatch")
         caps = adapter.discover(root)
         env = environment()
+        env["privacy_mode"] = selected_privacy
         memory = PROFILE[profile] * 1024**2
         if governor.psutil:
             memory = min(memory, int(governor.psutil.virtual_memory().available * .75))
@@ -228,6 +240,8 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 status, result = "BLOCKED", {"reason": "CAPABILITY_UNAVAILABLE"}
             elif memory < 128 * 1024**2:
                 status, result = "BLOCKED", {"reason": "AVAILABLE_MEMORY_TOO_LOW"}
+            elif cap in INTEGRATION and selected_privacy != "SYNTHETIC_TEST":
+                status, result = "BLOCKED", {"reason": "PRIVACY_MODE_BLOCKED"}
             elif cap in {"unittest", "fuzz", *BUSINESS} and not trusted_project(root):
                 status, result = "BLOCKED", {"reason": "UNTRUSTED_PROJECT"}
             elif not approved and ob["capability"] in ("smt", "unittest", "fuzz"):
@@ -238,7 +252,7 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 if cap in BUSINESS:
                     plan = {"root": str(root), "capability": cap, "fixture": ob["fixture"], "oracle": ob["oracle"],
                             "rule_id": rule["id"], "oracle_sha256": files[ob["oracle"]], "seed": seed,
-                            "deep": profile == "DEEP", "seconds": seconds}
+                            "deep": profile == "DEEP", "seconds": seconds, "privacy_mode": selected_privacy}
                     if replay is not None:
                         from .business_spec import trace
                         plan["trace"] = trace(replay["replay"].get("trace"), oracle["actions"])
@@ -252,7 +266,7 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 if status == "COMPLETE":
                     status = result.get("execution", status)
             if cap != "smt" and (result.get("type") in ("FORMAL_PROOF", "FORMAL_COUNTEREXAMPLE")
-                    or cap not in ("pbt", "stateful") and result.get("verdict") in ("VERIFIED", "VIOLATED")):
+                    or cap not in {"pbt", "stateful", *INTEGRATION} and result.get("verdict") in ("VERIFIED", "VIOLATED")):
                 status, result = "ERROR", {"reason": "UNEXPECTED_ADAPTER_EVIDENCE"}
             scope, witness = adapter.finalize(result)
             descriptor = {"status": "UNSUPPORTED", "seed": seed}
@@ -261,11 +275,11 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 if raw is not None:
                     serialized = canonical(raw).decode("utf-8")
                     witness_size = len(serialized)
-                    if witness_size <= min(16384, witness_budget) and mask_secrets(serialized) == serialized:
+                    if witness_size <= min(16384, witness_budget) and minimize(raw) == raw:
                         witness_budget -= witness_size
                         witness = raw
                     else:
-                        status, result, witness = "ERROR", {"reason": "WITNESS_REDACTED_OR_TOO_LARGE"}, None
+                        status, result, witness = "BLOCKED", {"reason": "WITNESS_REDACTED_OR_TOO_LARGE"}, None
                 if "trace" in result:
                     descriptor = {"status": "READY", "seed": seed, "trace": result["trace"]}
                 if replay is not None:
@@ -289,6 +303,15 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                             "evidence_type": result.get("type", "NONE"), "scope": scope, "witness": witness,
                             "replay": descriptor, "resources": metrics,
                             "reason": result.get("reason"), "valid": True}
+            if cap in INTEGRATION:
+                from .integration import CLAIMS
+                claims = [CLAIMS[2]]
+                if status == "COMPLETE":
+                    claims.insert(0, CLAIMS[0])
+                    if cap == "data_integrity":
+                        claims.insert(1, CLAIMS[1])
+                results[key]["claims"] = claims
+            results[key] = minimize(results[key])
             progress("obligation", {"obligation_id": key, "execution": status})
         try:
             current = environment()

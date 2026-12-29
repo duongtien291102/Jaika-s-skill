@@ -17,21 +17,32 @@ def _configure_utf8() -> None:
 
 
 def _collect_py_files(paths: list[str]) -> list[Path]:
-    excluded = {".git", "__pycache__", ".venv", "venv", "build", "dist"}
+    from .project_runner import inventory_project
+    from .security import linked, workspace_file
+
     collected: list[Path] = []
-    targets = [Path(p) for p in paths] if paths else [Path.cwd()]
+    targets = [Path(p).absolute() for p in paths] if paths else [Path.cwd()]
     for target in targets:
+        if linked(target):
+            continue
         if target.is_file() and target.suffix == ".py":
-            collected.append(target)
+            try:
+                source_root = Path(target.anchor)
+                collected.append(workspace_file(source_root, target.relative_to(source_root).as_posix()))
+            except ValueError:
+                continue
         elif target.is_dir():
-            for item in sorted(target.rglob("*.py")):
-                if not any(part in excluded for part in item.parts):
-                    collected.append(item)
+            sources, _, _ = inventory_project(target)
+            collected.extend(target / name for name in sources if name.endswith(".py"))
     return collected
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
     files = _collect_py_files(args.paths)
+    if not files:
+        print("INCOMPLETE: no eligible Python source files")
+        return 2
+    from .security import mask_secrets
     total_violations = 0
     for py_file in files:
         violations = verify_file_contracts_ast(py_file)
@@ -39,7 +50,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
             total_violations += len(violations)
             print(f"FAIL {py_file}:")
             for v in violations:
-                print(f"  L{v['lineno']} [{v['capability']}] {v['message']}")
+                print(mask_secrets(f"  L{v['lineno']} [{v['capability']}] {v['message']}"))
     if total_violations:
         print(f"\nRattle AST Check FAILED: {total_violations} violation(s) across {len(files)} file(s).")
         return 1
@@ -112,7 +123,8 @@ def _cmd_fuzz(args: argparse.Namespace) -> int:
     if not trusted_project(args.folder):
         print("INCOMPLETE: untrusted project", file=sys.stderr)
         return 2
-    report = fuzz_project(args.folder, max_cases=int(args.cases), seed=int(args.seed))
+    from .security import minimize
+    report = minimize(fuzz_project(args.folder, max_cases=int(args.cases), seed=int(args.seed)))
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -132,7 +144,8 @@ def _cmd_history(args: argparse.Namespace) -> int:
     import json
     from .history import list_reports
 
-    rows = list_reports(limit=args.limit)
+    from .security import minimize
+    rows = minimize(list_reports(limit=args.limit))
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return 0
@@ -164,13 +177,16 @@ def _verify_v3(args):
     try:
         replay = None
         if args.replay:
-            with Path(args.replay).open("rb") as evidence:
+            from .security import workspace_file
+            path = Path(args.replay).absolute()
+            replay_root = Path(path.anchor)
+            with workspace_file(replay_root, path.relative_to(replay_root).as_posix()).open("rb") as evidence:
                 raw = evidence.read(64001)
             if len(raw) > 64000:
                 raise ValueError("Replay evidence exceeds limit")
             replay = json.loads(raw.decode("utf-8-sig"))
         result = run(Path(args.folder), args.registry, profile=args.profile, seed=args.seed,
-                     require_job=args.require_job, replay=replay)
+                     require_job=args.require_job, replay=replay, requested_privacy=args.privacy_mode)
     except (OSError, ValueError, TypeError, RecursionError):
         print("Invalid registry or verification inputs", file=sys.stderr)
         return 2
@@ -193,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     p_v3.add_argument("--profile", choices=["STANDARD", "DEEP"], default="STANDARD")
     p_v3.add_argument("--seed", type=int, default=42)
     p_v3.add_argument("--require-job", action="store_true")
+    p_v3.add_argument("--privacy-mode", choices=("LOCAL_PRIVATE", "SYNTHETIC_TEST", "AI_ASSISTED"))
     p_v3.add_argument("--replay", help="Path to one saved business evidence row")
     p_v3.set_defaults(func=_verify_v3)
 

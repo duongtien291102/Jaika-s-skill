@@ -13,15 +13,16 @@ def digest(data):
 
 
 def snapshot(root, files):
+    from .security import workspace_file
     hashes = {}
     for name in sorted(set(files)):
         try:
-            with (root/name).open("rb") as stream:
+            with workspace_file(root, name).open("rb") as stream:
                 h = hashlib.sha256()
                 for chunk in iter(lambda:stream.read(256*1024), b""):
                     h.update(chunk)
                 hashes[name] = h.hexdigest()
-        except OSError:
+        except (OSError, ValueError):
             hashes[name] = None
     return hashes
 
@@ -41,9 +42,13 @@ def identity(root, hashes, functions, config):
 
 
 def generated_test_markers(root, files):
+    from .security import workspace_file
     for rel in files:
-        with (root / rel).open("rb") as stream:
-            marker = stream.readline(256).strip()
+        try:
+            with workspace_file(root, rel).open("rb") as stream:
+                marker = stream.readline(256).strip()
+        except (OSError, ValueError):
+            continue
         if marker in (b"# SMOKE_ONLY", b"// SMOKE_ONLY", b"# ORACLE_REVIEW_REQUIRED",
                       b"// ORACLE_REVIEW_REQUIRED") or b"Auto-generated 0-token AST test suite" in marker:
             yield rel
