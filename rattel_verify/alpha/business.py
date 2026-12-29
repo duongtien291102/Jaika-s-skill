@@ -105,8 +105,13 @@ def compare(spec, case, expected, actual, checks):
                 checks[inv["id"]] += 1
                 if not boolean(evaluate(inv["assertion"], ctx)):
                     return {"assertion": inv["id"], "step": i, "expected": want, "actual": got}
-        if canonical(want) != canonical(got):
-            return {"assertion": "reference", "step": i, "expected": want, "actual": got}
+        comparison = spec.get("comparison", "state_and_result")
+        if comparison == "state":
+            want, got_view = want["post"], got["post"]
+        else:
+            got_view = got
+        if comparison != "invariants" and canonical(want) != canonical(got_view):
+            return {"assertion": "reference", "step": i, "expected": want, "actual": got_view}
         state = got["post"]
     return None
 
@@ -221,17 +226,20 @@ def evaluate_cases(request, spec, invoke):
                        for name, domains in spec["actions"].items()]
             strategy = st.lists(st.one_of(*actions), min_size=1, max_size=max_steps)
             try:
-                find(strategy, lambda case: inspect(case, generated_case=True),
+                minimal = find(strategy, lambda case: inspect(case, generated_case=True),
                      settings=settings(max_examples=max(1, max_cases - attempts), deadline=None, database=None,
                                        phases=(Phase.generate, Phase.shrink)),
                      random=random.Random(request["seed"]))
+                if failing is None or canonical(failing[0]) != canonical(minimal):
+                    inspect(minimal)
             except NoSuchExample:
                 pass
     except (Flaky, LimitReached):
         done = False
     counts = {"attempts": attempts, "distinct_cases": len(cases), "generated_cases": len(generated),
               "assertions": coverage, "quality_controls": len(spec["controls"])}
-    scope = {"counts": counts, "limitations": ["Bounded synthetic cases; no formal proof"]}
+    scope = {"counts": counts, "limitations": ["Bounded synthetic cases; no formal proof"],
+             "detail": "Comparison: " + spec.get("comparison", "state_and_result")}
     if failing:
         case, failure = failing
         return {"type": "PENDING_COUNTEREXAMPLE", "witness": dict(failure, trace=case), "scope": scope,

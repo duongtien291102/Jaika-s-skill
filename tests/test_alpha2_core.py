@@ -119,6 +119,51 @@ class BusinessEngine(unittest.TestCase):
                 self.assertEqual(report["rows"][0]["execution"], status, report)
                 self.assertTrue(report["rows"][0]["resources"]["job_limit_applied"])
 
+    def test_stream_cancellation_of_business_child(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = fixture(root)
+            marker = root / "ready"
+            (root / "subject.py").write_text(
+                "def transition(state, action, args):\n import pathlib, time\n"
+                f" pathlib.Path({str(marker)!r}).touch()\n time.sleep(15)\n", encoding="utf-8")
+            registry = json.loads((root / "registry.json").read_bytes())
+            env["RATTEL_BUSINESS_APPROVALS"] = approval_pin(registry["rules"][0], registry["obligations"][0], {
+                n: hashlib.sha256((root / n).read_bytes()).hexdigest()
+                for n in ("subject.py", "oracle.json", "spec.json")
+            })
+            server = create_server("127.0.0.1", 0, root)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            headers = {"Content-Type": "application/json", "X-Requested-With": "fetch"}
+            try:
+                with patch.dict(os.environ, env), contextlib.closing(
+                    http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+                ) as conn:
+                    conn.request("POST", "/api/v3/verify-stream", json.dumps(
+                        {"folder": tmp, "registry": "registry.json"}), headers)
+                    response = conn.getresponse()
+                    self.assertEqual(response.readline().strip(), b"event: job")
+                    job = json.loads(response.readline()[6:])
+                    import time
+                    deadline = time.monotonic() + 6
+                    while not marker.exists() and time.monotonic() < deadline:
+                        time.sleep(.04)
+                    self.assertTrue(marker.exists())
+                    with contextlib.closing(http.client.HTTPConnection(
+                            "127.0.0.1", server.server_port, timeout=5)) as control:
+                        control.request("POST", "/api/cancel", json.dumps(job), headers)
+                        self.assertTrue(json.loads(control.getresponse().read())["cancelled"])
+                    raw = response.read().decode()
+                    frame = next(x for x in raw.split("\n\n") if x.startswith("event: done\n"))
+                    report = json.loads(frame.split("data: ", 1)[1])
+                    self.assertEqual(report["rows"][0]["execution"], "CANCELLED", report)
+                    self.assertEqual(report["gate"], "INCOMPLETE")
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
+
     def test_generated_mutant_and_cross_run_parity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
