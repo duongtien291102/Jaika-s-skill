@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from .windows_job import Job
+from ..capture import Capture, start_input
 
 OUTPUT_LIMIT = 128 * 1024
 PACKAGE_ROOT = str(Path(__file__).resolve().parents[2])
@@ -39,15 +40,17 @@ def execute(request, seconds, memory_bytes, cancelled, require_job=False, bootst
             job.close()
         return "BLOCKED", {"reason": "REQUEST_LIMIT"}, {"hard_memory_limit": False}
     try:
-        with tempfile.TemporaryDirectory(prefix="rattel-alpha-") as tmp, tempfile.TemporaryFile() as stdout:
+        with tempfile.TemporaryDirectory(prefix="rattel-alpha-") as tmp:
             env = _build_safe_env()
             env.update(TEMP=tmp, TMP=tmp)
             if request.get("privacy_mode") == "SYNTHETIC_TEST":
                 env.update(HOME=tmp, USERPROFILE=tmp, APPDATA=tmp, LOCALAPPDATA=tmp)
             proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", bootstrap, PACKAGE_ROOT],
-                                    cwd=sys.base_prefix, env=env, stdin=subprocess.PIPE, stdout=stdout,
+                                    cwd=sys.base_prefix, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            capture = Capture(OUTPUT_LIMIT, proc.stdout)
+            writer = None
             try:
                 if job:
                     try:
@@ -57,8 +60,7 @@ def execute(request, seconds, memory_bytes, cancelled, require_job=False, bootst
                         return "BLOCKED", {"reason": "JOB_ASSIGNMENT_FAILED"}, {"hard_memory_limit": False}
                 if cancelled():
                     return "CANCELLED", {}, {"job_limit_applied": attached}
-                proc.stdin.write(data)
-                proc.stdin.close()
+                writer = start_input(proc, data)
                 parent = None
                 if psutil:
                     try:
@@ -70,7 +72,7 @@ def execute(request, seconds, memory_bytes, cancelled, require_job=False, bootst
                         status = "CANCELLED"
                     elif time.monotonic() - start >= seconds:
                         status = "TIMEOUT"
-                    elif os.fstat(stdout.fileno()).st_size > OUTPUT_LIMIT:
+                    elif capture.overflow:
                         status = "RESOURCE_LIMIT"
                     if status != "COMPLETE" or proc.poll() is not None:
                         break
@@ -84,20 +86,6 @@ def execute(request, seconds, memory_bytes, cancelled, require_job=False, bootst
                         except psutil.Error:
                             pass
                     time.sleep(.04)
-                if status == "COMPLETE":
-                    stdout.seek(0)
-                    text = stdout.read(OUTPUT_LIMIT + 1)
-                    if len(text) > OUTPUT_LIMIT:
-                        status = "RESOURCE_LIMIT"
-                    else:
-                        try:
-                            result = json.loads(text)
-                            if not isinstance(result, dict) or proc.returncode:
-                                result, status = {}, "ERROR"
-                            elif result.pop("memory_error", False):
-                                status = "RESOURCE_LIMIT"
-                        except (UnicodeError, ValueError):
-                            status = "ERROR"
             finally:
                 if job:
                     committed = job.peak_committed() if attached else None
@@ -112,8 +100,23 @@ def execute(request, seconds, memory_bytes, cancelled, require_job=False, bootst
                 if proc.poll() is None:
                     proc.kill()
                 proc.wait()
-                if not proc.stdin.closed:
+                if writer is not None:
+                    writer.join(timeout=.5)
+                elif not proc.stdin.closed:
                     proc.stdin.close()
+            if status == "COMPLETE":
+                text, = capture.collect()
+                if capture.overflow:
+                    status = "RESOURCE_LIMIT"
+                else:
+                    try:
+                        result = json.loads(text)
+                        if not isinstance(result, dict) or proc.returncode:
+                            result, status = {}, "ERROR"
+                        elif result.pop("memory_error", False):
+                            status = "RESOURCE_LIMIT"
+                    except (UnicodeError, ValueError):
+                        status = "ERROR"
     except OSError:
         status, result = "ERROR", {"reason": "WORKER_IO_FAILED"}
     finally:

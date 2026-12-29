@@ -245,6 +245,8 @@ def _jest_disables_coverage(root: Path) -> bool:
 
 
 def _run_plan(plan: dict[str, Any], timeout_s: int = 120) -> dict[str, Any]:
+    from .trust import ISOLATION_REQUIRED
+    plan = dict(plan, blocked_reason=plan.get("blocked_reason") or ISOLATION_REQUIRED)
     if plan.get("blocked_reason"):
         return {
             "kind": "skip",
@@ -252,6 +254,7 @@ def _run_plan(plan: dict[str, Any], timeout_s: int = 120) -> dict[str, Any]:
             "title": plan["name"],
             "file": "",
             "detail": str(plan["blocked_reason"]),
+            "reason": ISOLATION_REQUIRED,
         }
     env = _build_safe_env()
     runner_id = plan.get("runner")
@@ -478,44 +481,9 @@ def _detect_static_plans(root: Path, manifests: list[str]) -> list[dict[str, Any
 
 
 def _run_static_plan(plan: dict[str, Any], timeout_s: int = 60) -> dict[str, Any]:
-    env = _build_safe_env()
-    try:
-        proc = governor.run(
-            plan["cmd"],
-            cwd=plan["cwd"],
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_s,
-        )
-        raw_log = ANSI_RE.sub("", (proc.stdout or "") + "\n" + (proc.stderr or ""))
-        tail = mask_secrets(raw_log[-3000:].strip())
-        kind = "pass" if proc.returncode == 0 else str(plan.get("fail_kind") or "warn")
-        return {
-            "kind": kind,
-            "scope": "static",
-            "title": plan["name"],
-            "file": "",
-            "detail": f"exit={proc.returncode}\n{tail}".strip() if tail else f"exit={proc.returncode}",
-        }
-    except FileNotFoundError:
-        return {
-            "kind": "skip",
-            "scope": "static",
-            "title": plan["name"],
-            "file": "",
-            "detail": f"Tool not installed: {plan['cmd'][0]}",
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "kind": "warn",
-            "scope": "static",
-            "title": plan["name"],
-            "file": "",
-            "detail": f"Timed out after {timeout_s}s",
-        }
+    from .trust import ISOLATION_REQUIRED
+    return {"kind": "skip", "scope": "static", "file": "", "title": plan["name"],
+            "detail": ISOLATION_REQUIRED, "reason": ISOLATION_REQUIRED}
 
 
 def collect_proofs(source, rel, proof_functions, items, *, solver_ms=2000, trusted_replay=False):
@@ -558,7 +526,7 @@ def _inspect_project(
     if not root.is_dir():
         raise FileNotFoundError(f"Directory not found: {root}")
 
-    from .trust import trusted_project
+    from .trust import ISOLATION_REQUIRED, trusted_project
     trusted_at_start = trusted_project(root)
     trusted_replay = trusted_replay and trusted_at_start
     files, manifests, excluded = inventory_project(root)
@@ -575,7 +543,12 @@ def _inspect_project(
             governor.active.get().check()
         if not rel.endswith(".py"):
             continue
-        source = (root / rel).read_text(encoding="utf-8", errors="replace")
+        from .security import workspace_file
+        try:
+            source = workspace_file(root, rel).read_text(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            items.append(dict(kind="skip", scope="contract", file="", title="Source read", detail="INPUT_POLICY_BLOCKED"))
+            continue
         res = verify_source_contracts_ast(source, filename=rel)
         total_contract_fns += len(res["functions"])
         if res["functions"]:
@@ -599,9 +572,9 @@ def _inspect_project(
                 "detail": w["message"],
             })
 
-    if not trusted_project(root) and (run_tests or run_static or run_fuzz):
+    if run_tests or run_static or run_fuzz:
         items.append(dict(kind="skip", scope="command", file="", title="Project execution",
-                          detail="Untrusted project. Set RATTEL_TRUSTED_PROJECT to its absolute path to enable execution."))
+                          detail=ISOLATION_REQUIRED, reason=ISOLATION_REQUIRED))
         run_tests = run_static = run_fuzz = False
 
     if run_tests:

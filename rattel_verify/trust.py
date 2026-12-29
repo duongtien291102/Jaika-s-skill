@@ -5,12 +5,24 @@ from contextvars import ContextVar
 from pathlib import Path
 
 
+ISOLATION_REQUIRED = "PROJECT_OS_ISOLATION_UNAVAILABLE"
+# The callable in examples/v03-alpha-dms/fixture/inventory.py was reviewed as a
+# closed synthetic transition with no imports or host IO. Operator trust alone
+# does not admit arbitrary project source.
+OWNED_CALLABLE_SHA256 = "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01"
+
+
+def reviewed_callable(checksum):
+    return checksum == OWNED_CALLABLE_SHA256
+
+
 _copy = ContextVar("reviewed_copy", default=None)
 
 
 @contextmanager
 def reviewed_copy(source, target):
-    require_trust(source)
+    if not trusted_project(source):
+        raise PermissionError("Project copy requires operator trust.")
     token = _copy.set((Path(source).resolve(), Path(target).resolve()))
     try:
         yield
@@ -28,4 +40,5 @@ def trusted_project(root):
 
 def require_trust(root):
     if not trusted_project(root):
-        raise PermissionError("Project execution requires an exact absolute RATTEL_TRUSTED_PROJECT set by the operator.")
+        raise PermissionError("Project execution requires operator trust.")
+    raise PermissionError(ISOLATION_REQUIRED)

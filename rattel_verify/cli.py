@@ -124,7 +124,15 @@ def _cmd_fuzz(args: argparse.Namespace) -> int:
         print("INCOMPLETE: untrusted project", file=sys.stderr)
         return 2
     from .security import minimize
-    report = minimize(fuzz_project(args.folder, max_cases=int(args.cases), seed=int(args.seed)))
+    try:
+        report = minimize(fuzz_project(args.folder, max_cases=int(args.cases), seed=int(args.seed)))
+    except PermissionError:
+        from .trust import ISOLATION_REQUIRED
+        if args.json:
+            print(json.dumps({"status": "BLOCKED", "passed": False, "reason": ISOLATION_REQUIRED}))
+        else:
+            print(ISOLATION_REQUIRED, file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:

@@ -358,7 +358,8 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 self.send_header("Vary", "Origin")
 
         def _send_json(self, code: int, payload: dict[str, Any]) -> None:
-            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            from .security import minimize
+            raw = json.dumps(minimize(payload), ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -475,7 +476,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 inventory_project,
             )
             from .test_runner_adapter import parse_runner_output
-            from .security import mask_secrets
+            from .security import mask_secrets, minimize, workspace_file
 
             job_id = uuid.uuid4().hex[:12]
             start_mono = time.monotonic()
@@ -506,7 +507,7 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
             def _send_event(event: str, payload: dict[str, Any]) -> bool:
                 if disconnected.is_set():
                     return False
-                raw = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                raw = f"event: {event}\ndata: {json.dumps(minimize(payload), ensure_ascii=False)}\n\n".encode("utf-8")
                 with write_lock:
                     try:
                         self.wfile.write(raw)
@@ -538,7 +539,12 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                 from .project_runner import tracked_inputs
                 tracked = tracked_inputs(target, files, manifests)
                 initial_snapshot = snapshot(target, tracked)
-                plans = _detect_test_plans(target, files, manifests) if run_tests else []
+                from .trust import ISOLATION_REQUIRED
+                if run_tests or run_fuzz:
+                    items.append(dict(kind="skip", scope="command", file="", title="Project execution",
+                                      detail=ISOLATION_REQUIRED, reason=ISOLATION_REQUIRED))
+                    run_tests = run_fuzz = False
+                plans = []
                 first_cmd = plans[0]["cmd"] if plans else []
                 if not _send_event(
                     "started",
@@ -558,7 +564,10 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                         break
                     if not rel.endswith(".py"):
                         continue
-                    source = (target / rel).read_text(encoding="utf-8", errors="replace")
+                    try:
+                        source = workspace_file(target, rel).read_text(encoding="utf-8", errors="replace")
+                    except (OSError, ValueError):
+                        continue
                     res = verify_source_contracts_ast(source, filename=rel)
                     total_contract_fns += len(res["functions"])
                     if res["functions"]:
@@ -1091,7 +1100,9 @@ def make_handler(workspace_root: Path, allowed_origins: set[str] | None = None) 
                     return
                 max_cases = int(data.get("cases", 25))
                 seed = int(data.get("seed", 42))
-                result = fuzz_project(target, max_cases=max_cases, seed=seed)
+                from .trust import ISOLATION_REQUIRED
+                result = {"status": "BLOCKED", "quality_gate": "INCOMPLETE", "passed": False,
+                          "reason": ISOLATION_REQUIRED}
                 self._send_json(200, result)
                 return
 

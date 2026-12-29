@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -14,7 +16,7 @@ _DATA_FILE_RE = re.compile(
 )
 _DSN_RE = re.compile(r'''\b(?:postgres(?:ql)?|mariadb|mysql|mongodb(?:[+]srv)?|mssql|sqlserver)://[^\s"']+''', re.I)
 _CANARY_RE = re.compile(r"\bCANARY_[A-Z0-9_]+\b", re.I)
-PRIVATE_FIELDS = frozenset({"authorization", "set-cookie", "cookie", "token", "password", "credential",
+PRIVATE_FIELDS = frozenset({"authorization", "set_cookie", "cookie", "token", "password", "credential",
                             "credentials", "dsn", "connection_string", "api_key", "raw_response", "raw_body"})
 
 SENSITIVE_PATH_RE = re.compile(
@@ -82,11 +84,49 @@ def approve_ai_context(value, *, mode=None):
         raise ValueError("CONTEXT_EXPANSION_DENIED")
 
 
+def read_approved_ai_source(root, relative):
+    """Require an operator-pinned workspace/files manifest before reading source."""
+    if privacy_mode() != "AI_ASSISTED":
+        raise ValueError("AI_CONTEXT_BLOCKED_BY_PRIVACY_MODE")
+    text = os.getenv("RATTEL_AI_FILE_SCOPE", "")
+    need_scope = "CONTEXT_EXPANSION_DENIED"
+    if not text or len(text) > 16384:
+        raise ValueError(need_scope)
+    try:
+        scope = json.loads(text)
+        root = Path(root).resolve()
+        fingerprint = hashlib.sha256(json.dumps(scope, sort_keys=True, separators=(",", ":"),
+                                               allow_nan=False).encode()).hexdigest()
+        if (set(scope) != {"root", "files"} or Path(scope["root"]) != root
+                or fingerprint not in os.getenv("RATTEL_APPROVED_AI_CONTEXTS", "").split(",")
+                or not isinstance(scope["files"], dict) or len(scope["files"]) > 64
+                or relative not in scope["files"]):
+            raise ValueError(need_scope)
+        with workspace_file(root, relative).open("rb") as stream:
+            data = stream.read(24001)
+        if len(data) > 24000 or hashlib.sha256(data).hexdigest() != scope["files"][relative]:
+            raise ValueError(need_scope)
+        value = data.decode("utf-8-sig")
+        approve_ai_context(value)
+        return value
+    except (KeyError, TypeError, OSError, RecursionError) as exc:
+        raise ValueError(need_scope) from exc
+
+
+def safe_replay_payload(value):
+    try:
+        raw = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        return len(raw) <= 16384 and value == minimize(value)
+    except (ValueError, TypeError, RecursionError):
+        return False
+
+
 def minimize(value):
     """Last-line export protection. Structured adapters must project before this."""
     if isinstance(value, dict):
         return {mask_secrets(k): minimize(v) for k, v in value.items()
-                if isinstance(k, str) and k.casefold() not in PRIVATE_FIELDS}
+                if isinstance(k, str) and k.casefold().replace("-", "_") not in PRIVATE_FIELDS
+                and not re.search(r"(?i)^(?:raw[ _-]?(?:request|response|body)|(?:access|refresh)[ _-]?token|stderr_raw|stdout_raw)$", k)}
     if isinstance(value, (list, tuple)):
         return [minimize(v) for v in value]
     return mask_secrets(value) if isinstance(value, str) else value

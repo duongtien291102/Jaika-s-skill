@@ -14,7 +14,7 @@ def package_version(name):
 
 
 class FoundationAdapter:
-    version = "foundation-adapter/3"
+    version = "foundation-adapter/4"
 
     def discover(self, root):
         # No stack detector, test runner, solver or project imports here.

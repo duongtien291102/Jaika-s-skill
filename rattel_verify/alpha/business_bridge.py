@@ -17,6 +17,9 @@ def serve(filename, checksum):
 
 
 def serve_fixture(filename, checksum, wire):
+    from ..trust import reviewed_callable
+    if not reviewed_callable(checksum):
+        return 87
     with contextlib.redirect_stdout(sys.stderr):
         path = Path(filename)
         source = path.read_bytes()

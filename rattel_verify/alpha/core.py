@@ -170,8 +170,8 @@ def prepare(root, registry_path):
 def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, cancelled=lambda: False,
         progress=lambda event, payload: None, adapter=None, replay=None, requested_privacy=None):
     from .. import governor
-    from ..trust import trusted_project
-    from ..security import mask_secrets, minimize, privacy_mode
+    from ..trust import ISOLATION_REQUIRED, reviewed_callable, trusted_project
+    from ..security import mask_secrets, minimize, privacy_mode, safe_replay_payload
     try:
         selected_privacy = privacy_mode(requested_privacy)
     except (ValueError, ImportError):
@@ -188,6 +188,9 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
     run_seconds = (240 if profile == "DEEP" else 120) if business else 300
     if replay is not None:
         need(business and isinstance(replay, dict) and len(canonical(replay)) <= 64000, "Invalid replay evidence")
+        if not all(safe_replay_payload(replay.get(key)) for key in ("witness", "replay")):
+            return {"schema_version": 2, "gate": "INCOMPLETE", "execution": "BLOCKED",
+                    "reason": "EVIDENCE_PRIVACY_REVIEW_REQUIRED", "rows": []}
     started = time.monotonic()
     run_id = uuid.uuid4().hex
     while not governor.slot.acquire(timeout=.05):
@@ -248,6 +251,9 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 result = {"reason": "ORACLE_NEEDS_REVIEW"}
             elif cap in BUSINESS and not permitted[key]:
                 result = {"reason": "ORACLE_NEEDS_REVIEW"}
+            elif cap in ("unittest", "fuzz") or (
+                    cap in BUSINESS and cap not in INTEGRATION and not reviewed_callable(files[ob["fixture"]])):
+                status, result = "BLOCKED", {"reason": ISOLATION_REQUIRED}
             else:
                 if cap in BUSINESS:
                     plan = {"root": str(root), "capability": cap, "fixture": ob["fixture"], "oracle": ob["oracle"],
@@ -268,6 +274,8 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
             if cap != "smt" and (result.get("type") in ("FORMAL_PROOF", "FORMAL_COUNTEREXAMPLE")
                     or cap not in {"pbt", "stateful", *INTEGRATION} and result.get("verdict") in ("VERIFIED", "VIOLATED")):
                 status, result = "ERROR", {"reason": "UNEXPECTED_ADAPTER_EVIDENCE"}
+            if any(not safe_replay_payload(result[k]) for k in ("witness", "trace") if result.get(k) is not None):
+                status, result = "BLOCKED", {"reason": "EVIDENCE_PRIVACY_REVIEW_REQUIRED"}
             scope, witness = adapter.finalize(result)
             descriptor = {"status": "UNSUPPORTED", "seed": seed}
             if cap in BUSINESS:

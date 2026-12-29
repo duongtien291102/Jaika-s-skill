@@ -65,6 +65,9 @@ def diff_path(before_id: str, after_id: str) -> Path:
 
 def save_pricing_diff(before_id, after_id, before, after, provenance):
     path = diff_path(before_id, after_id)
+    from .security import safe_replay_payload
+    if not all(safe_replay_payload(v) for v in (before, after, provenance)):
+        raise ValueError("EVIDENCE_PRIVACY_REVIEW_REQUIRED")
     lines = list(difflib.unified_diff(mask_secrets(before).splitlines(), mask_secrets(after).splitlines(),
                                       n=1, lineterm=""))[2:]
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as out:
