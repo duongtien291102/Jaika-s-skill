@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import sys
 
-from .schema import read_input
+from .schema import BUSINESS, read_input
 
 
 def same_expression(left, right):
@@ -17,6 +17,9 @@ def dispatch(request):
     cap = request["capability"]
     root = Path(request["root"])
     rel = request["fixture"]
+    if cap in BUSINESS:
+        from .business import run
+        return run(request)
     if cap in ("ast", "contract", "smt"):
         data = read_input(root, rel)
         if hashlib.sha256(data).hexdigest() != request["fixture_sha256"]:

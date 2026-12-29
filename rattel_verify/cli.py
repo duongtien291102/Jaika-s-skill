@@ -162,13 +162,23 @@ def _verify_v3(args):
     from .alpha.core import run
 
     try:
-        result = run(Path(args.folder), args.registry, profile=args.profile, seed=args.seed, require_job=args.require_job)
+        replay = None
+        if args.replay:
+            with Path(args.replay).open("rb") as evidence:
+                raw = evidence.read(64001)
+            if len(raw) > 64000:
+                raise ValueError("Replay evidence exceeds limit")
+            replay = json.loads(raw.decode("utf-8-sig"))
+        result = run(Path(args.folder), args.registry, profile=args.profile, seed=args.seed,
+                     require_job=args.require_job, replay=replay)
     except (OSError, ValueError, TypeError, RecursionError):
         print("Invalid registry or verification inputs", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
     print(json.dumps(result, ensure_ascii=True, indent=2))
+    if replay is not None:
+        return 0 if any(row["replay"]["status"] == "MATCH" for row in result["rows"]) else 2
     return {"PASS": 0, "FAIL": 1}.get(result["gate"], 2)
 
 
@@ -183,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     p_v3.add_argument("--profile", choices=["STANDARD", "DEEP"], default="STANDARD")
     p_v3.add_argument("--seed", type=int, default=42)
     p_v3.add_argument("--require-job", action="store_true")
+    p_v3.add_argument("--replay", help="Path to one saved business evidence row")
     p_v3.set_defaults(func=_verify_v3)
 
     p_check = sub.add_parser("check", help="Kiểm tra hợp đồng @contract bằng phân tích tĩnh AST.")

@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\Z")
-CAPABILITIES = {"ast", "contract", "smt", "unittest", "fuzz"}
+BUSINESS = {"pbt", "stateful", "discovery"}
+CAPABILITIES = {"ast", "contract", "smt", "unittest", "fuzz", *BUSINESS}
 MAX_INPUT = 2 * 1024 * 1024
 
 
@@ -86,7 +87,8 @@ def mapping_valid(rule, obligation, oracle, specification, fixture_hash):
 
 def validate(document):
     record(document, "schema_version rules obligations")
-    need(type(document["schema_version"]) is int and document["schema_version"] == 1, "Unsupported schema")
+    need(type(document["schema_version"]) is int and document["schema_version"] in (1, 2), "Unsupported schema")
+    version = document["schema_version"]
     rules = {}
     obligations = {}
     for key in ("rules", "obligations"):
@@ -96,7 +98,7 @@ def validate(document):
         need(identifier(rule["id"]) and type(rule["version"]) is int and 0 < rule["version"] <= 100000,
              "Invalid rule version")
         need(rule["revision_hash"] == revision(rule), "Invalid rule revision hash")
-        need(rule["provenance"] in ("USER_CONFIRMED", "SPEC_DERIVED", "AI_PROPOSED", "CODE_INFERRED"),
+        need(rule["provenance"] in ("USER_CONFIRMED", "SPEC_DERIVED", "AI_PROPOSED", "CODE_INFERRED", *(("UNCONFIRMED",) if version == 2 else ())),
              "Invalid provenance")
         approval(rule["approval"])
         need(isinstance(rule["spec"], str) and 1 <= len(rule["spec"]) <= 240, "Invalid spec reference")
@@ -121,6 +123,7 @@ def validate(document):
         need(type(ob["required"]) is bool and type(ob["applicable"]) is bool, "Invalid obligation policy")
         need(isinstance(ob["reason"], str) and bool(ob["reason"].strip()), "Missing applicability reason")
         need(isinstance(ob["capability"], str) and identifier(ob["capability"]), "Invalid capability")
+        need(version == 2 or ob["capability"] not in BUSINESS, "Business capabilities require registry version 2")
         need(isinstance(ob["dependencies"], list) and all(identifier(k) for k in ob["dependencies"])
              and len(set(ob["dependencies"])) == len(ob["dependencies"]), "Invalid dependencies")
         record(ob["budget"], "seconds")

@@ -10,7 +10,7 @@ import time
 import uuid
 
 from .adapters import FoundationAdapter, package_version
-from .schema import digest, mapping_valid, need, read_input, record, validate
+from .schema import BUSINESS, canonical, digest, mapping_valid, need, read_input, record, validate
 
 MAX_FILES = 500
 PROFILE = {"STANDARD": 2048, "DEEP": 3072}
@@ -21,14 +21,18 @@ def authentic(evidence, context):
         return False
     signed = dict(evidence)
     checksum = signed.pop("artifact_sha256", None)
-    return checksum == digest(signed) and evidence.get("context_fingerprint") == context
+    try:
+        return checksum == digest(signed) and evidence.get("context_fingerprint") == context
+    except (ValueError, TypeError, RecursionError):
+        return False
 
 
 def qualifies(row):
     return (row.get("execution") == "COMPLETE" and row.get("valid") and row.get("oracle_approved")
-            and row.get("capability") == "smt"
-            and (row.get("verdict"), row.get("evidence_type")) in {
-                ("VERIFIED", "FORMAL_PROOF"), ("VIOLATED", "FORMAL_COUNTEREXAMPLE")})
+            and (row.get("capability"), row.get("verdict"), row.get("evidence_type")) in {
+                ("smt", "VERIFIED", "FORMAL_PROOF"), ("smt", "VIOLATED", "FORMAL_COUNTEREXAMPLE"),
+                *((cap, "VERIFIED", "BOUNDED_TEST") for cap in ("pbt", "stateful")),
+                *((cap, "VIOLATED", "BOUNDED_COUNTEREXAMPLE") for cap in ("pbt", "stateful"))})
 
 
 def gate(rows):
@@ -36,13 +40,15 @@ def gate(rows):
     required = [row for row in applicable if row["required"]]
     if any(qualifies(row) and row["verdict"] == "VIOLATED" for row in applicable):
         return "FAIL"
-    if required and all(qualifies(row) and row["verdict"] == "VERIFIED" for row in required):
+    if not required:
+        return "NOT_EVALUATED"
+    if all(qualifies(row) and row["verdict"] == "VERIFIED" for row in required):
         return "PASS"
     blockers = [row for row in required if not qualifies(row)]
     if any(row["execution"] in {"BLOCKED", "TIMEOUT", "CANCELLED", "RESOURCE_LIMIT",
-                                "UNSUPPORTED", "ERROR", "STALE"} for row in blockers):
+                                "UNSUPPORTED", "ERROR", "STALE", "INCOMPLETE_REPLAY"} for row in blockers):
         return "INCOMPLETE"
-    if any(not row["oracle_approved"] for row in applicable):
+    if any(not row["oracle_approved"] or row.get("reason") == "ORACLE_CONTROLS_FAILED" for row in required):
         return "NEEDS_REVIEW"
     if not any(row["execution"] == "COMPLETE" for row in applicable):
         return "NOT_EVALUATED"
@@ -103,19 +109,32 @@ def validate_oracle(oracle):
         need(isinstance(tree.body, ast.Lambda), "Expected lambda contract predicate")
 
 
+def approval_pin(rule, ob, files):
+    return digest({"rule_revision": rule["revision_hash"], "spec": files[rule["spec"]],
+                   "oracle": files[ob["oracle"]], "fixture": files[ob["fixture"]]})
+
+
 def prepare(root, registry_path):
     document = read_json(root, registry_path)
     record(document, "schema_version mode rules obligations")
     need(document["mode"] == "synthetic", "Only synthetic fixtures may be scheduled")
     rules, ordered = validate({k: v for k, v in document.items() if k != "mode"})
     details = {}
+    allowed = os.getenv("RATTEL_BUSINESS_APPROVALS", "").split(",")
+    fixtures = os.getenv("RATTEL_BUSINESS_FIXTURES", "").split(",")
+    permitted = {}
     extras = {registry_path}
     for ob in ordered:
         rule = rules[(ob["rule"], ob["version"])]
         spec = rule["spec"]
         extras.update((spec, ob["fixture"], ob["oracle"]))
         oracle = read_json(root, ob["oracle"])
-        validate_oracle(oracle)
+        if ob["capability"] in BUSINESS:
+            from .business_spec import plan
+            plan(oracle, rule["id"])
+            need(ob["fixture"].endswith(".py"), "Expected Python business fixture")
+        else:
+            validate_oracle(oracle)
         source = read_json(root, spec)
         details[ob["id"]] = (spec, oracle, source, rule)
     files = hashes(root, input_files(root, extras))
@@ -124,15 +143,26 @@ def prepare(root, registry_path):
         spec, oracle, source, rule = details[ob["id"]]
         need(files[spec] == rule["spec_hash"], "Specification hash mismatch")
         need(digest(source) == digest(read_json(root, spec)), "Specification changed during planning")
-        approved = mapping_valid(rule, ob, oracle, source, files[ob["fixture"]])
+        if ob["capability"] in BUSINESS:
+            mapping = {"fixture": ob["fixture"], "oracle": ob["oracle"], "oracle_sha256": files[ob["oracle"]]}
+            rules_by_id = source.get("rules") if isinstance(source, dict) else None
+            revisions = rules_by_id.get(rule["id"], {}) if isinstance(rules_by_id, dict) else {}
+            approved = (isinstance(revisions, dict) and revisions.get(str(rule["version"])) == mapping
+                        and rule["approval"]["state"] == "APPROVED"
+                        and rule["provenance"] in ("USER_CONFIRMED", "SPEC_DERIVED")
+                        and not rule["assumptions"] and not rule["exceptions"]
+                        and approval_pin(rule, ob, files) in allowed)
+            permitted[ob["id"]] = approved or (ob["capability"] == "discovery" and files[ob["fixture"]] in fixtures)
+        else:
+            approved = mapping_valid(rule, ob, oracle, source, files[ob["fixture"]])
         details[ob["id"]] = (spec, oracle, approved, rule)
         need(digest(oracle) == digest(read_json(root, ob["oracle"])), "Oracle changed during planning")
     need(files == hashes(root, input_files(root, extras)), "Inputs changed during planning")
-    return ordered, details, extras, files
+    return ordered, details, extras, files, permitted
 
 
 def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, cancelled=lambda: False,
-        progress=lambda event, payload: None, adapter=None):
+        progress=lambda event, payload: None, adapter=None, replay=None):
     from .. import governor
     from ..trust import trusted_project
     from ..security import mask_secrets
@@ -142,27 +172,48 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
     root = Path(root).resolve(strict=True)
     need(root.is_dir() and isinstance(registry_path, str), "Invalid registry or workspace")
     adapter = adapter or FoundationAdapter()
+    input_registry = read_json(root, registry_path)
+    business = isinstance(input_registry, dict) and input_registry.get("schema_version") == 2
+    run_seconds = (240 if profile == "DEEP" else 120) if business else 300
+    if replay is not None:
+        need(business and isinstance(replay, dict) and len(canonical(replay)) <= 64000, "Invalid replay evidence")
     started = time.monotonic()
     run_id = uuid.uuid4().hex
     while not governor.slot.acquire(timeout=.05):
-        if cancelled() or time.monotonic() - started >= 300:
+        if cancelled() or time.monotonic() - started >= run_seconds:
             return {"schema_version": 2, "run_id": run_id, "rows": [], "gate": "INCOMPLETE",
                     "execution": "CANCELLED" if cancelled() else "TIMEOUT"}
     try:
-        ordered, details, extras, files = prepare(root, registry_path)
+        ordered, details, extras, files, permitted = prepare(root, registry_path)
+        need(digest(input_registry) == digest(read_json(root, registry_path)), "Registry changed before dispatch")
         caps = adapter.discover(root)
         env = environment()
         memory = PROFILE[profile] * 1024**2
         if governor.psutil:
             memory = min(memory, int(governor.psutil.virtual_memory().available * .75))
+        if business:
+            env["business_policy"] = permitted
+            env["project_trusted"] = trusted_project(root)
         context = digest({"files": files, "environment": env, "adapter": adapter.version,
                           "profile": profile, "require_job": require_job})
+        if replay is not None:
+            if not authentic(replay, context):
+                return {"schema_version": 2, "gate": "INCOMPLETE", "execution": "STALE",
+                        "run_id": run_id, "context_fingerprint": context, "rows": []}
+            ordered = [ob for ob in ordered if ob["id"] == replay.get("obligation_id")]
+            need(len(ordered) == 1 and replay.get("evidence_type") == "BOUNDED_COUNTEREXAMPLE"
+                 and replay.get("valid") and replay.get("verdict") == "VIOLATED"
+                 and isinstance(replay.get("replay"), dict), "Replay requires a confirmed business finding")
         progress("started", {"run_id": run_id, "context_fingerprint": context, "count": len(ordered)})
         results = {}
+        witness_budget = 512 * 1024
         for ob in ordered:
             key = ob["id"]
             spec, oracle, approved, rule = details[key]
-            seconds = min(ob["budget"]["seconds"], 300 - (time.monotonic() - started))
+            cap = ob["capability"]
+            seconds = min(ob["budget"]["seconds"], run_seconds - (time.monotonic() - started))
+            if cap in BUSINESS:
+                seconds = min(seconds, 30 if profile == "DEEP" else 15)
             result, metrics = {}, {}
             status = "NOT_RUN"
             if not ob["applicable"]:
@@ -171,26 +222,61 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                 status = "CANCELLED"
             elif seconds <= 0:
                 status = "TIMEOUT"
-            elif any(not qualifies(results[x]) or results[x]["verdict"] != "VERIFIED" for x in ob["dependencies"]):
+            elif replay is None and any(not qualifies(results[x]) or results[x]["verdict"] != "VERIFIED" for x in ob["dependencies"]):
                 status, result = "BLOCKED", {"reason": "DEPENDENCY_UNSATISFIED"}
             elif not caps.get(ob["capability"]):
                 status, result = "BLOCKED", {"reason": "CAPABILITY_UNAVAILABLE"}
             elif memory < 128 * 1024**2:
                 status, result = "BLOCKED", {"reason": "AVAILABLE_MEMORY_TOO_LOW"}
-            elif ob["capability"] in ("unittest", "fuzz") and not trusted_project(root):
+            elif cap in {"unittest", "fuzz", *BUSINESS} and not trusted_project(root):
                 status, result = "BLOCKED", {"reason": "UNTRUSTED_PROJECT"}
             elif not approved and ob["capability"] in ("smt", "unittest", "fuzz"):
                 result = {"reason": "ORACLE_NEEDS_REVIEW"}
+            elif cap in BUSINESS and not permitted[key]:
+                result = {"reason": "ORACLE_NEEDS_REVIEW"}
             else:
-                plan = adapter.plan(root, ob, oracle, seed)
+                if cap in BUSINESS:
+                    plan = {"root": str(root), "capability": cap, "fixture": ob["fixture"], "oracle": ob["oracle"],
+                            "rule_id": rule["id"], "oracle_sha256": files[ob["oracle"]], "seed": seed,
+                            "deep": profile == "DEEP", "seconds": seconds}
+                    if replay is not None:
+                        from .business_spec import trace
+                        plan["trace"] = trace(replay["replay"].get("trace"), oracle["actions"])
+                else:
+                    plan = adapter.plan(root, ob, oracle, seed)
                 plan["fixture_sha256"] = files[ob["fixture"]]
-                status, result, metrics = adapter.execute(plan, seconds, memory, cancelled, require_job)
+                if replay is None:
+                    status, result, metrics = adapter.execute(plan, seconds, memory, cancelled, require_job)
+                else:
+                    status, result, metrics = adapter.replay(plan, seconds, memory, cancelled)
                 if status == "COMPLETE":
                     status = result.get("execution", status)
-            if ob["capability"] != "smt" and (result.get("verdict") in ("VERIFIED", "VIOLATED")
-                  or result.get("type") in ("FORMAL_PROOF", "FORMAL_COUNTEREXAMPLE")):
+            if cap != "smt" and (result.get("type") in ("FORMAL_PROOF", "FORMAL_COUNTEREXAMPLE")
+                    or cap not in ("pbt", "stateful") and result.get("verdict") in ("VERIFIED", "VIOLATED")):
                 status, result = "ERROR", {"reason": "UNEXPECTED_ADAPTER_EVIDENCE"}
             scope, witness = adapter.finalize(result)
+            descriptor = {"status": "UNSUPPORTED", "seed": seed}
+            if cap in BUSINESS:
+                raw = result.get("witness")
+                if raw is not None:
+                    serialized = canonical(raw).decode("utf-8")
+                    witness_size = len(serialized)
+                    if witness_size <= min(16384, witness_budget) and mask_secrets(serialized) == serialized:
+                        witness_budget -= witness_size
+                        witness = raw
+                    else:
+                        status, result, witness = "ERROR", {"reason": "WITNESS_REDACTED_OR_TOO_LARGE"}, None
+                if "trace" in result:
+                    descriptor = {"status": "READY", "seed": seed, "trace": result["trace"]}
+                if replay is not None:
+                    observed = result.get("replay_status")
+                    if observed == "MATCH":
+                        expected_witness = replay.get("witness")
+                        observed = "MATCH" if isinstance(raw, dict) and isinstance(expected_witness, dict) and all(
+                            raw.get(k) == expected_witness.get(k) for k in
+                            ("assertion", "step", "expected", "actual")
+                        ) else "MISMATCH"
+                    descriptor = {"status": observed or status, "seed": seed}
             results[key] = {"schema_version": 2, "run_id": run_id, "obligation_id": key, "context_fingerprint": context,
                             "required": ob["required"], "applicable": ob["applicable"],
                             "rule_id": rule["id"], "rule_version": rule["version"], "capability": ob["capability"],
@@ -201,11 +287,14 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
                             "adapter_version": adapter.version, "environment_fingerprint": digest(env),
                             "execution": status, "verdict": result.get("verdict", "UNVERIFIED") if status == "COMPLETE" else "UNVERIFIED",
                             "evidence_type": result.get("type", "NONE"), "scope": scope, "witness": witness,
-                            "replay": {"status": "UNSUPPORTED", "seed": seed}, "resources": metrics,
+                            "replay": descriptor, "resources": metrics,
                             "reason": result.get("reason"), "valid": True}
             progress("obligation", {"obligation_id": key, "execution": status})
         try:
-            stale = files != hashes(root, input_files(root, extras)) or env != environment()
+            current = environment()
+            stale = files != hashes(root, input_files(root, extras)) or any(env[k] != v for k, v in current.items())
+            if business:
+                stale = stale or permitted != prepare(root, registry_path)[4] or env["project_trusted"] != trusted_project(root)
         except (OSError, ValueError):
             stale = True
         for row in results.values():
@@ -214,7 +303,7 @@ def run(root, registry_path, *, profile="STANDARD", seed=42, require_job=False, 
             row["artifact_sha256"] = digest(row)
         rows = list(results.values())
         return {"schema_version": 2, "run_id": run_id, "context_fingerprint": context, "input_sha256": files,
-                "environment": env, "rows": rows, "gate": gate(rows), "seed": seed, "stale": stale,
+                "environment": env, "rows": rows, "gate": gate(rows) if replay is None else "NOT_EVALUATED", "seed": seed, "stale": stale,
                 "memory_budget_bytes": memory, "elapsed_ms": round((time.monotonic() - started) * 1000)}
     finally:
         governor.slot.release()

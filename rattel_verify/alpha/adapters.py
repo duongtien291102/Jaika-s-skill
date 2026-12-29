@@ -1,9 +1,9 @@
 """Engine adapter contract: discover, plan, execute, replay and finalize."""
 from importlib.metadata import PackageNotFoundError, version
-from pathlib import Path
 import sys
 
 from . import runner
+from .schema import BUSINESS
 
 
 def package_version(name):
@@ -14,11 +14,13 @@ def package_version(name):
 
 
 class FoundationAdapter:
-    version = "foundation-adapter/1"
+    version = "foundation-adapter/2"
 
     def discover(self, root):
         # No stack detector, test runner, solver or project imports here.
-        return {"ast": True, "contract": True, "smt": package_version("z3-solver") is not None,
+        business = sys.platform == "win32" and package_version("hypothesis") is not None
+        return {"pbt": business, "stateful": business, "discovery": sys.platform == "win32",
+                "ast": True, "contract": True, "smt": package_version("z3-solver") is not None,
                 "unittest": sys.platform == "win32", "fuzz": sys.platform == "win32",
                 "windows_job": sys.platform == "win32"}
 
@@ -28,11 +30,10 @@ class FoundationAdapter:
                 "seed": seed}
 
     def execute(self, plan, seconds, memory, cancelled, require_job):
-        return runner.execute(plan, seconds, memory, cancelled, require_job)
+        return runner.execute(plan, seconds, memory, cancelled, require_job or plan["capability"] in BUSINESS)
 
-    def replay(self, evidence):
-        # The Alpha 1 descriptor is explicit; a symbolic witness is not a runtime replay.
-        return {"execution": "UNSUPPORTED", "reason": "REPLAY_NOT_IMPLEMENTED"}
+    def replay(self, plan, seconds, memory, cancelled):
+        return self.execute(plan, seconds, memory, cancelled, True)
 
     def finalize(self, result):
         from ..security import mask_secrets

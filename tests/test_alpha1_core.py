@@ -50,7 +50,7 @@ class GatePolicy(unittest.TestCase):
         rows = [
             ([], "NOT_EVALUATED"),
             ([dict(verified,applicable=False)], "NOT_EVALUATED"),
-            ([dict(verified,required=False)], "INCOMPLETE"),
+            ([dict(verified,required=False)], "NOT_EVALUATED"),
             ([verified], "PASS"),
             ([verified,optional_fail], "FAIL"),
             ([verified,dict(optional_fail,valid=False)], "PASS"),
