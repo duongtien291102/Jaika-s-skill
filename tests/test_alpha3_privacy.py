@@ -125,7 +125,7 @@ class PublicPrivacy(unittest.TestCase):
         self.assertEqual(exc.exception.reason, "SYNTHETIC_CONSTRAINT_REJECTED")
 
     @unittest.skipUnless(os.name == "nt", "Windows Job Object test")
-    def test_PRIV_19_timeout_removes_private_temp(self):
+    def test_PRIV_19_timeout_and_cancel_remove_private_temp(self):
         code = """import json,pathlib,sys,tempfile,time
 p=json.loads(sys.stdin.readline())
 canary=pathlib.Path(tempfile.gettempdir())/'synthetic-canary.tmp'
@@ -133,10 +133,13 @@ canary.write_text('CANARY_TOK_11')
 pathlib.Path(p['marker']).write_text(str(canary))
 time.sleep(10)
 """
-        with tempfile.TemporaryDirectory() as td:
-            marker = Path(td) / "marker"
-            status, _, metrics = execute({"marker": str(marker)}, 2, 128 * 1024**2, lambda: False, True, bootstrap=code)
-            self.assertEqual(status, "TIMEOUT")
-            self.assertTrue(metrics["job_limit_applied"])
-            self.assertTrue(marker.is_file())
-            self.assertFalse(Path(marker.read_text()).exists())
+        for expected in ("TIMEOUT", "CANCELLED"):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as td:
+                marker = Path(td) / "marker"
+                status, _, metrics = execute({"marker": str(marker)}, 3, 128 * 1024**2,
+                                             lambda: expected == "CANCELLED" and marker.exists(),
+                                             True, bootstrap=code)
+                self.assertEqual(status, expected)
+                self.assertTrue(metrics["job_limit_applied"])
+                self.assertTrue(marker.is_file())
+                self.assertFalse(Path(marker.read_text()).exists())

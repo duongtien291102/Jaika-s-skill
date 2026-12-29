@@ -159,6 +159,8 @@ def run(request):
                 counts = {"observed_steps": sum(len(invoke(spec["initial"], case)) for case in cases)}
                 return {"type": "OBSERVED_TEST", "scope": {"counts": counts}}
             result = evaluate_cases(request, spec, invoke)
+        if integrated:
+            result.setdefault("scope", {}).setdefault("counts", {})["http_requests"] = (48 if request["deep"] else 24) - budget[1]
         if result.get("type") != "PENDING_COUNTEREXAMPLE":
             return result
         witness = result["witness"]
@@ -169,6 +171,8 @@ def run(request):
                     counts = {inv["id"]: 0 for inv in spec["invariants"]}
                     replayed = compare(spec, case, reference(spec, case), invoke(spec["initial"], case), counts)
                 if replayed is not None and canonical(replayed) == canonical({k: v for k, v in witness.items() if k != "trace"}):
+                    if integrated:
+                        result["scope"]["counts"]["http_requests"] = (48 if request["deep"] else 24) - budget[1]
                     return dict(result, type="BOUNDED_COUNTEREXAMPLE", verdict="VIOLATED", trace=case)
             except (ChildFailure, ValueError, OSError, subprocess.TimeoutExpired):
                 pass
