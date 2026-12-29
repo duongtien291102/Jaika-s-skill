@@ -150,6 +150,10 @@ def _cmd_run_task(args: argparse.Namespace) -> int:
         led = result.get("ledger") or {}
         print(f"{status} | run_id={result['run_id']} | exit_code={result['exit_code']} | {result['duration_s']}s")
         print(f"  mode={result['mode']} | spec_hash={result['spec_hash'][:16]}...")
+        verification = result.get("verify_report") or {}
+        if verification.get("schema_version") == 2 and verification.get("gate"):
+            statuses = sorted({r.get("execution", "UNKNOWN") for r in verification.get("rows", [])})
+            print(f"  Rattel gate={verification['gate']} | execution={','.join(statuses)}")
         print(f"  integrity_ok={result['integrity']['passed']} | carbon={led.get('carbon_calls', 0)} hydrogen={led.get('hydrogen_calls', 0)}")
         if result.get("verify_error"):
             print(f"  verify_error={result['verify_error']}")

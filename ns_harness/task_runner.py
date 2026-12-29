@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .backends import DemoSimulationBackend, GeminiRESTBackend
+from .business_verification import business_passed, call_business_verify, load_manifest, validate_manifest
 from .integrity import compare_snapshots, take_snapshot
 from .policy import ActiveScope, clear_active_scope, load_policy, save_active_scope
 from .router import BudgetExceededError, DualModelHarness, LLMBackend
@@ -168,7 +169,16 @@ def run_task(
     spec = load_spec(spec_path, root)
     _emit(on_event, "spec_loaded", {"run_id": run_id, "spec_id": spec.task_id, "spec_hash": spec.spec_hash})
 
+    business = os.getenv("RATTEL_HANESS_BUSINESS_MANIFEST")
     locked_scope = ActiveScope.from_spec(spec)
+    if business:
+        if not call_rattel or not run_tests:
+            raise SpecValidationError("Configured business verification cannot be skipped")
+        try:
+            registry, protected = load_manifest(business, spec.workspace_root)
+        except (ValueError, OSError) as exc:
+            raise SpecValidationError(str(exc)) from exc
+        locked_scope.test_files.extend(path for path in protected if path not in locked_scope.test_files)
     save_active_scope(root, locked_scope)
     if on_spec_loaded is not None:
         on_spec_loaded(spec.to_dict())
@@ -176,6 +186,11 @@ def run_task(
     try:
         snapshot_before = take_snapshot(spec.workspace_root)
         _emit(on_event, "snapshot_before", {"files": len(snapshot_before)})
+        if business:
+            try:
+                refs = validate_manifest(spec.workspace_root, registry, protected, snapshot_before)
+            except (ValueError, OSError) as exc:
+                raise SpecValidationError(str(exc)) from exc
 
         ledger: dict[str, Any]
         if effective_demo:
@@ -246,23 +261,32 @@ def run_task(
         verify_error: str | None = None
         if integrity.passed and call_rattel:
             _emit(on_event, "verify_started", {"rattel_url": rattel_url, "run_tests": run_tests})
-            verify_report, verify_error = call_rattel_contract_verify(
-                task_id=spec.task_id,
-                spec_hash=spec.spec_hash,
-                workspace_root=spec.workspace_root,
-                rattel_url=rattel_url,
-                run_tests=run_tests,
-                persist_history=True,
-                timeout_s=effective_timeout,
-            )
+            if business:
+                verify_report, verify_error = call_business_verify(
+                    rattel_url, spec.workspace_root, registry,
+                    {path: protected[path] for path in refs}, effective_timeout)
+            else:
+                verify_report, verify_error = call_rattel_contract_verify(
+                    task_id=spec.task_id,
+                    spec_hash=spec.spec_hash,
+                    workspace_root=spec.workspace_root,
+                    rattel_url=rattel_url,
+                    run_tests=run_tests,
+                    persist_history=True,
+                    timeout_s=effective_timeout,
+                )
             _emit(
                 on_event,
                 "verify_done",
-                {"passed": bool(verify_report.get("passed")) if verify_report else False, "error": verify_error},
+                {"passed": business_passed(verify_report) if business else bool(verify_report and verify_report.get("passed")),
+                 "gate": (verify_report or {}).get("gate"), "error": verify_error},
             )
 
         duration_s = round(time.monotonic() - t0, 2)
-        verify_ok = bool(verify_report.get("passed")) if verify_report is not None else (not call_rattel)
+        if business:
+            verify_ok = business_passed(verify_report)
+        else:
+            verify_ok = bool(verify_report.get("passed")) if verify_report is not None else (not call_rattel)
         passed = bool(harness_ok and integrity.passed and verify_ok and not verify_error)
 
         if not integrity.passed:
