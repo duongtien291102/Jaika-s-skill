@@ -1,0 +1,23 @@
+{
+  "checkpoint": "JAIKA-V03-A3-0B6ED7D9E6BD",
+  "status": "ALPHA3_BLOCKED",
+  "approved_baseline": "JAIKA-V03-A2-54F2A641CA68",
+  "commits": {
+    "rattel_be": "a1e9585781c3aae6f49f4ab2ee5b94262613a2d1",
+    "rattel_fe": "da48fa4728fb51c03e1ad821f6b2a9bfa17e7d13",
+    "haness_be": "bb104fefa12759c2de8a9a7cf58c4e373112ae83",
+    "haness_fe": "6ed94c86ec8bc9b33713c32bbaaeb2a2a097f9a5",
+    "adversarial-corpus": "18622c4fdc3125e22accbc4f4217c9536b5378ab",
+    "workspace_source": "af1fe48c54a99a2d4283467c75914bb7aa8f3b15"
+  },
+  "source_manifest_sha256": "0b6ed7d9e6bd7b1a51d668cf1c270e30c1d8c14419fa691c7396ae1fd67ef0d7",
+  "artifact_sha256": {
+    "docs/alpha3/pilot.json": "c3fa4726cc1305f641cb9bc06569002b4bfc6b57a761255ccc68a4950e90a77e",
+    "docs/alpha3/privacy-results.json": "c93d00ef7f2f901136c14fb3e265d4d46d19e40c101fa793157cf1d710955465",
+    "docs/alpha3/regression.json": "2ff8e9cd65e4b41cf99edd8eb251691f0b2e8b14ac7ad8b5b04976963dcbea05",
+    "docs/alpha3/transport-parity.json": "f15abfac3ee5eeb67faab58852df4f7e1e79928f7784dc5b6413c2ccb8293489"
+  },
+  "evidence_manifest_sha256": "76f328668f30b460640825cbd59d49bda0269166ffb32a273706e752a1cc8245",
+  "public_privacy_corpus_sha256": "3c2c26c016264e99c46a35bf22fab4a0b33419659bde0dd99671030b4e0f1226",
+  "encoding": "SHA-256 of UTF-8 canonical JSON maps with sorted keys and compact separators"
+}

@@ -1,0 +1,48 @@
+{
+  "scope": "Owner-reviewed synthetic fixtures and targeted public matrix controls",
+  "public_fingerprint": "3c2c26c016264e99c46a35bf22fab4a0b33419659bde0dd99671030b4e0f1226",
+  "public_file_sha256": {
+    "PRIVACY_ACCEPTANCE_MATRIX.md": "591442dfbc4cd7ceb5e9189ae496089f9677f8e9bd1879a0a85b71b42cf83cdf",
+    "PRIVACY_ADVERSARIAL_TEST_PLAN.md": "f37cff5f15230f5bafa9f6e2349bcf92b5f9c6eb9c48c3e59683b6549c812159",
+    "PRIVACY_THREAT_MODEL.md": "5ce4b3426fa12f1fdce7fa2e2f2c6c901a0c9a6195112131923400b39ce6ef45",
+    "public_canaries/canaries.json": "c5679ade21f831b89bac6b387e09d483daaf4faa8944048a49d5906ba4889093"
+  },
+  "privacy_cases": {
+    "PRIV-01": "PASS",
+    "PRIV-02": "PASS",
+    "PRIV-03": "PASS",
+    "PRIV-04": "PASS",
+    "PRIV-05": "PASS",
+    "PRIV-06": "PASS",
+    "PRIV-07": "PASS",
+    "PRIV-08": "PASS",
+    "PRIV-09": "PASS",
+    "PRIV-10": "INCONCLUSIVE",
+    "PRIV-11": "PASS",
+    "PRIV-12": "INCONCLUSIVE",
+    "PRIV-13": "INCONCLUSIVE",
+    "PRIV-14": "PASS",
+    "PRIV-15": "INCONCLUSIVE",
+    "PRIV-16": "PASS",
+    "PRIV-17": "INCONCLUSIVE",
+    "PRIV-18": "INCONCLUSIVE",
+    "PRIV-19": "PASS",
+    "PRIV-20": "PASS"
+  },
+  "green_test_groups": [
+    "test_PRIV_01_04_sensitive_path_rejected_before_open (test_alpha3_privacy.PublicPrivacy.test_PRIV_01_04_sensitive_path_rejected_before_open)",
+    "test_PRIV_05_07_endpoint_policy (test_alpha3_privacy.PublicPrivacy.test_PRIV_05_07_endpoint_policy)",
+    "test_PRIV_06_redirect_not_followed (test_alpha3_privacy.PublicPrivacy.test_PRIV_06_redirect_not_followed)",
+    "test_PRIV_08_09_path_and_symlink (test_alpha3_privacy.PublicPrivacy.test_PRIV_08_09_path_and_symlink)",
+    "test_PRIV_10_12_13_18_history_and_evidence_minimization (test_alpha3_privacy.PublicPrivacy.test_PRIV_10_12_13_18_history_and_evidence_minimization)",
+    "test_PRIV_11_20_response_privacy_fail_closed (test_alpha3_privacy.PublicPrivacy.test_PRIV_11_20_response_privacy_fail_closed)",
+    "test_PRIV_14_15_16_17_AI_gate (test_alpha3_privacy.PublicPrivacy.test_PRIV_14_15_16_17_AI_gate)",
+    "test_PRIV_19_timeout_and_cancel_remove_private_temp (test_alpha3_privacy.PublicPrivacy.test_PRIV_19_timeout_and_cancel_remove_private_temp)",
+    "test_owned_sqlite_projection_only (test_alpha3_privacy.PublicPrivacy.test_owned_sqlite_projection_only)"
+  ],
+  "overall": "INCONCLUSIVE",
+  "limits": [
+    "All 12 leakage channels not verified end-to-end",
+    "Legacy executable filesystem/network isolation not verified"
+  ]
+}

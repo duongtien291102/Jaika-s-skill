@@ -1,0 +1,32 @@
+{
+  "cli": {
+    "gate": "FAIL",
+    "context_fingerprint": "0667c7873fab8707cb7ec85f891f7e9815a60a60b34d25cbc9aa1eeb6fda867f",
+    "execution": "COMPLETE",
+    "verdict": "VIOLATED",
+    "claims": [
+      "OBSERVED_API_BEHAVIOR",
+      "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+    ]
+  },
+  "http": {
+    "gate": "FAIL",
+    "context_fingerprint": "0667c7873fab8707cb7ec85f891f7e9815a60a60b34d25cbc9aa1eeb6fda867f",
+    "execution": "COMPLETE",
+    "verdict": "VIOLATED",
+    "claims": [
+      "OBSERVED_API_BEHAVIOR",
+      "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+    ]
+  },
+  "sse": {
+    "gate": "FAIL",
+    "context_fingerprint": "0667c7873fab8707cb7ec85f891f7e9815a60a60b34d25cbc9aa1eeb6fda867f",
+    "execution": "COMPLETE",
+    "verdict": "VIOLATED",
+    "claims": [
+      "OBSERVED_API_BEHAVIOR",
+      "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+    ]
+  }
+}
