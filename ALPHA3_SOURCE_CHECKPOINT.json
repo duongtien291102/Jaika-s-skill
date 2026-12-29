@@ -22,5 +22,10 @@
   },
   "evidence_manifest_sha256": "9fa577ce60ce63f73a71b53df297f67597f4b9e6f84988090cd050ab39efc818",
   "public_privacy_corpus_sha256": "3c2c26c016264e99c46a35bf22fab4a0b33419659bde0dd99671030b4e0f1226",
-  "encoding": "SHA-256 of canonical JSON, UTF-8, sorted keys and compact separators"
+  "encoding": "SHA-256 of canonical JSON, UTF-8, sorted keys and compact separators",
+  "previous_workspace_handover": "55944296f4782b3ba222cd0bbbbcb2cc1c980dac",
+  "previous_manifest": {
+    "path": "docs/alpha3-closure/PREVIOUS_CHECKPOINT.json",
+    "sha256": "3e81b9f3ded3c5c94e528ddb93ff64f378293de24b25430bfe4ec339e21e852d"
+  }
 }
