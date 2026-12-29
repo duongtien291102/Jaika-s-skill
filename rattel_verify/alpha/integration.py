@@ -14,7 +14,7 @@ from ..security import minimize, privacy_mode
 CLAIMS = ("OBSERVED_API_BEHAVIOR", "SYNTHETIC_DATA_INTEGRITY", "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED")
 OPERATIONS = {"reserve": ("POST", "/reserve"), "cancel": ("POST", "/cancel"),
               "state": ("GET", "/state"), "ready": ("GET", "/ready")}
-VARIANTS = {"correct", "duplicate_debit", "authorization_bypass", "replica_mismatch", "disclosure"}
+VARIANTS = {"correct", "duplicate_debit", "authorization_bypass", "replica_mismatch", "dependency_missing", "disclosure"}
 
 
 def fixture_digest():
@@ -129,6 +129,8 @@ def target(request, spec, manifest, budget):
             if request_json(port, "ready", None, budget) != (200, {"ready": True}):
                 raise ChildFailure("BLOCKED", "REQUIRED_SERVICE_UNAVAILABLE")
             if capability == "cross_service":
+                if manifest["variant"] == "dependency_missing":
+                    raise ChildFailure("BLOCKED", "REQUIRED_SERVICE_UNAVAILABLE")
                 other, other_identities = stack.enter_context(
                     service({}, manifest["variant"], upstream=(port, identities["observer"], budget)))
                 if request_json(other, "ready", None, budget) != (200, {"ready": True}):

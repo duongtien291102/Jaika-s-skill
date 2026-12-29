@@ -81,6 +81,16 @@ class Privacy(unittest.TestCase):
         with patch("rattel_verify.security.privacy_mode", side_effect=ValueError("guard unavailable")):
             self.assertEqual(run(Path.cwd(), "missing.json")["execution"], "BLOCKED")
 
+    def test_invalid_request_and_unchanged_projection(self):
+        from rattel_verify.alpha.integration_fixture import service
+        import time
+        initial = {"available": 2, "reservations": {}}
+        with service(initial, "correct") as (port, identities):
+            budget = [time.monotonic() + 2, 4]
+            status, outcome = request_json(port, "reserve", identities["operator"], budget, {"key": "A"})
+            self.assertEqual((status, outcome["accepted"]), (400, False))
+            self.assertEqual(request_json(port, "state", identities["observer"], budget), (200, initial))
+
     def test_endpoint_blocked_before_socket_creation(self):
         with patch("rattel_verify.alpha.integration.HTTPConnection", side_effect=AssertionError("socket forbidden")):
             from rattel_verify.alpha.business import ChildFailure
@@ -96,6 +106,7 @@ class Integration(unittest.TestCase):
                  ("data_integrity", "correct", "PASS"), ("authorization", "correct", "PASS"),
                  ("authorization", "authorization_bypass", "FAIL"),
                  ("cross_service", "correct", "PASS"), ("cross_service", "replica_mismatch", "FAIL"),
+                 ("cross_service", "dependency_missing", "INCOMPLETE"),
                  ("http", "disclosure", "INCOMPLETE"))
         for capability, variant, expected in cases:
             with self.subTest(capability=capability, variant=variant), tempfile.TemporaryDirectory() as tmp:
@@ -111,6 +122,8 @@ class Integration(unittest.TestCase):
                         self.assertEqual(row["witness"]["step"], 2)
                         fresh = run(root, "registry.json", requested_privacy="SYNTHETIC_TEST", replay=row)
                         self.assertEqual(fresh["rows"][0]["replay"]["status"], "MATCH")
+                    if variant == "dependency_missing":
+                        self.assertEqual(row["reason"], "REQUIRED_SERVICE_UNAVAILABLE")
                     if variant == "disclosure":
                         self.assertEqual(row["reason"], "RESPONSE_DISCLOSURE")
                         self.assertNotIn("CANARY", json.dumps(report))
