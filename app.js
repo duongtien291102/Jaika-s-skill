@@ -102,6 +102,15 @@ const els = {
   taskResult: document.getElementById("task-result"),
 };
 
+function localFetch(path, options = {}) {
+  const endpoint = new URL(path, window.location.href);
+  if (endpoint.protocol !== "http:" || endpoint.hostname !== "127.0.0.1"
+      || endpoint.username || endpoint.password) {
+    return Promise.reject(new Error("BLOCKED_ENDPOINT"));
+  }
+  return fetch(endpoint, { ...options, redirect: "error", cache: "no-store" });
+}
+
 function getApiBase() {
   return els.apiUrl.value.trim().replace(/\/+$/, "");
 }
@@ -183,14 +192,14 @@ function offlineGuardCheck(kind, target) {
 
 async function checkConnection() {
   try {
-    const res = await fetch(`${getApiBase()}/api/health`);
+    const res = await localFetch(`${getApiBase()}/api/health`);
     if (!res.ok) throw new Error();
     const data = await res.json();
     backendOnline = data.service === "haness_be";
     if (backendOnline) {
       els.connStatus.dataset.state = "online";
       els.connStatus.textContent = "Connected: haness_be";
-      const st = await (await fetch(`${getApiBase()}/api/state`)).json();
+      const st = await (await localFetch(`${getApiBase()}/api/state`)).json();
       if (st.workspace && els.workspaceLabel) {
         els.workspaceLabel.textContent = `Workspace: ${st.workspace}`;
         if (!els.workspaceInput.value.trim()) els.workspaceInput.value = st.workspace;
@@ -214,7 +223,7 @@ async function checkConnection() {
 async function runSimulation(scenario) {
   if (backendOnline) {
     try {
-      const res = await fetch(`${getApiBase()}/api/simulate`, {
+      const res = await localFetch(`${getApiBase()}/api/simulate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ scenario }),
@@ -236,7 +245,7 @@ async function runGuardCheck() {
   let result;
   if (backendOnline) {
     try {
-      const res = await fetch(`${getApiBase()}/api/guard-check`, {
+      const res = await localFetch(`${getApiBase()}/api/guard-check`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ kind, target }),
@@ -263,7 +272,7 @@ async function updateScope(action) {
   offlineScopePaths = action === "clear" ? [] : paths;
   if (backendOnline) {
     try {
-      await fetch(`${getApiBase()}/api/scope`, {
+      await localFetch(`${getApiBase()}/api/scope`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ action, task: "Dashboard lock", allowed_paths: paths }),
@@ -287,7 +296,7 @@ async function setWorkspace(pathOverride) {
     return;
   }
   try {
-    const res = await fetch(`${getApiBase()}/api/workspace`, {
+    const res = await localFetch(`${getApiBase()}/api/workspace`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: JSON.stringify({ path: targetPath }),
@@ -317,7 +326,7 @@ async function pickWorkspaceFolder() {
   els.btnPickWorkspace.disabled = true;
   els.btnPickWorkspace.textContent = "Đang mở...";
   try {
-    const res = await fetch(`${getApiBase()}/api/pick-folder`, {
+    const res = await localFetch(`${getApiBase()}/api/pick-folder`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: "{}",
@@ -344,7 +353,7 @@ async function runVerify() {
   if (backendOnline) {
     try {
       const folder = (els.workspaceInput?.value || "").trim();
-      const res = await fetch(`${getApiBase()}/api/verify`, {
+      const res = await localFetch(`${getApiBase()}/api/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ run_tests: true, folder }),
@@ -413,7 +422,7 @@ async function loadSpecs() {
     return;
   }
   try {
-    const res = await fetch(`${getApiBase()}/api/specs`, {
+    const res = await localFetch(`${getApiBase()}/api/specs`, {
       headers: { "X-Requested-With": "fetch" },
     });
     if (!res.ok) return;
@@ -444,7 +453,7 @@ async function previewSelectedSpec() {
   const tid = els.taskSpecSelect.value;
   if (!tid || !backendOnline) return;
   try {
-    const res = await fetch(`${getApiBase()}/api/specs/${encodeURIComponent(tid)}`, {
+    const res = await localFetch(`${getApiBase()}/api/specs/${encodeURIComponent(tid)}`, {
       headers: { "X-Requested-With": "fetch" },
     });
     const data = await res.json();
@@ -486,7 +495,7 @@ async function runSpecTask() {
   }, 1000);
 
   try {
-    const res = await fetch(`${getApiBase()}/api/run-task`, {
+    const res = await localFetch(`${getApiBase()}/api/run-task`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: JSON.stringify({ spec_id: specId, prompt, use_demo: useDemo, call_rattel: true, run_tests: true }),
@@ -551,7 +560,7 @@ async function generateSpecTests(mode) {
   els.taskResult.textContent = `Đang sinh unit test (${mode === "carbon" ? "Carbon tiết kiệm token" : "AST 0-token"}) & khóa Spec...`;
 
   try {
-    const res = await fetch(`${getApiBase()}/api/gen-tests`, {
+    const res = await localFetch(`${getApiBase()}/api/gen-tests`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: JSON.stringify({ spec_id: specId, mode, prompt, lock_spec: true }),
@@ -629,7 +638,7 @@ async function connectDiscountWorkflow() {
   }
 
   async function refresh() {
-    const response = await fetch("/workflow", { cache: "no-store" });
+    const response = await localFetch("/workflow", { cache: "no-store" });
     if (!response.ok) throw new Error("Không tải được tiến trình.");
     state = await response.json();
     render();
@@ -649,7 +658,7 @@ async function connectDiscountWorkflow() {
   start.addEventListener("click", async () => {
     start.disabled = true;
     try {
-      const res = await fetch("/workflow/" + mode.value, { method: "POST", headers: { "X-Requested-With": "fetch" } });
+      const res = await localFetch("/workflow/" + mode.value, { method: "POST", headers: { "X-Requested-With": "fetch" } });
       if (!res.ok) throw new Error((await res.json()).error || "Không khởi động được lượt chạy.");
       await refresh();
     } catch (err) {
