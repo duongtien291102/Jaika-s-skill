@@ -1,0 +1,35 @@
+{
+  "cli": {
+    "gate": "INCOMPLETE",
+    "execution": "RESOURCE_LIMIT",
+    "reason": "CHILD_MEMORY_ERROR",
+    "verdict": "UNVERIFIED",
+    "context_fingerprint": "ccdea32c36574b67b069bb22d5c8cb13246b8f492c54b0023c3f6f6e0d219564"
+  },
+  "http": {
+    "gate": "INCOMPLETE",
+    "execution": "RESOURCE_LIMIT",
+    "reason": "CHILD_MEMORY_ERROR",
+    "verdict": "UNVERIFIED",
+    "context_fingerprint": "ccdea32c36574b67b069bb22d5c8cb13246b8f492c54b0023c3f6f6e0d219564"
+  },
+  "sse": {
+    "gate": "INCOMPLETE",
+    "execution": "RESOURCE_LIMIT",
+    "reason": "CHILD_MEMORY_ERROR",
+    "verdict": "UNVERIFIED",
+    "context_fingerprint": "ccdea32c36574b67b069bb22d5c8cb13246b8f492c54b0023c3f6f6e0d219564"
+  },
+  "job_probe": {
+    "allocation_request_bytes": 134217728,
+    "allocation_denied": true,
+    "resources": {
+      "elapsed_ms": 223,
+      "job_limit_applied": true,
+      "committed_limit_bytes": 75497472,
+      "peak_job_committed_bytes": 150482944,
+      "peak_sampled_rss_bytes": 36188160,
+      "rss_available": true
+    }
+  }
+}

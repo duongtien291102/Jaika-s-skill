@@ -1,0 +1,21 @@
+{
+  "checkpoint": "JAIKA-V03-A2-54F2A641CA68",
+  "alpha1_checkpoint": "JAIKA-V03-A1-3F8AACF59589",
+  "commits": {
+    "rattel_be": "205e32dcab815b0a56a5b992cf1bebf837d4076f",
+    "rattel_fe": "da48fa4728fb51c03e1ad821f6b2a9bfa17e7d13",
+    "haness_be": "4f08cdba95d4a1b7547b2bbde03fc4b29eaeebf7",
+    "haness_fe": "6ed94c86ec8bc9b33713c32bbaaeb2a2a097f9a5",
+    "adversarial-corpus": "18622c4fdc3125e22accbc4f4217c9536b5378ab",
+    "workspace_source": "7db032a0d51db3b16d33d98fd411afb6f630d791"
+  },
+  "source_manifest_sha256": "54f2a641ca68ed4322ec1a6804fbf3ecd8bcc870f3e3db9255d26653a619a5e1",
+  "evidence_artifacts": {
+    "docs/alpha2/pilot-final.json": "61dba5514cb9608ba2b28738695b947e87c7ca8c8760e6c1d56ba1f5acb070c4",
+    "docs/alpha2/regression.json": "252a6b34cd4e312afe88b6edbbd2e05c202a2d1b077d99e320bc9b87d710b9eb",
+    "docs/alpha2/resource-status.json": "9d07c85f47296a0eaf6ca7ddc1b34f6e24f10ea889621e638feab92c498d877d",
+    "examples/v03-alpha-dms/APPROVAL_REVISION.json": "93057d906bf948f1708ead000903862abcd6fb53af92ac6a71bbf765063094aa"
+  },
+  "evidence_manifest_sha256": "dbb0a149c380664142ba1bc161ff0d14b0fda2071125351b0921265f4ac3439e",
+  "encoding": "SHA-256 of canonical JSON maps (UTF-8, sorted keys, compact separators)"
+}

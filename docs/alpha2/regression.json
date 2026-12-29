@@ -1,0 +1,30 @@
+{
+  "rattel": {
+    "tests": 147,
+    "exit_code": 0,
+    "elapsed_seconds": 36.518,
+    "peak_sampled_rss_bytes": 207892480,
+    "skipped": 0
+  },
+  "haness": {
+    "tests": 59,
+    "exit_code": 0,
+    "elapsed_seconds": 10.438,
+    "peak_sampled_rss_bytes": 92585984,
+    "skipped": 0
+  },
+  "desktop": {
+    "tests": 3,
+    "exit_code": 0,
+    "elapsed_seconds": 1.814,
+    "peak_sampled_rss_bytes": 75968512,
+    "skipped": 0
+  },
+  "workspace_ai": {
+    "tests": 5,
+    "exit_code": 0,
+    "elapsed_seconds": 1.261,
+    "peak_sampled_rss_bytes": 122134528,
+    "skipped": 0
+  }
+}
