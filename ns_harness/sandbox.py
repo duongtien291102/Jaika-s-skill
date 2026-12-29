@@ -51,7 +51,13 @@ class CodingSandbox:
         decision, reason = check_path_access(path, self.workspace_root, self.policy, mode="read")
         if decision == "deny":
             return f"DENIED: {reason}"
-        target = (self.workspace_root / path).resolve()
+        from .integrity import is_private_path
+        raw = self.workspace_root / path
+        target = raw.resolve()
+        if ((not target.is_relative_to(self.workspace_root)) or is_private_path(Path(path))
+                or raw.is_symlink() or any(parent.is_symlink() or getattr(parent, "is_junction", lambda: False)()
+                                          for parent in raw.parents if parent != self.workspace_root)):
+            return "DENIED: CONTEXT_EXPANSION_DENIED"
         if not target.is_file():
             return f"ERROR: File not found: {path}"
         lines = target.read_text(encoding="utf-8", errors="replace").splitlines()

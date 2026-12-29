@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -15,9 +16,7 @@ class GeminiRESTBackend:
     """Zero-dependency stdlib client for Gemini generateContent API."""
 
     def __init__(self, api_key: str | None = None) -> None:
-        self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
-        if not self.api_key:
-            raise ValueError("Missing GEMINI_API_KEY environment variable.")
+        self.api_key = api_key
 
     def generate(
         self,
@@ -32,6 +31,8 @@ class GeminiRESTBackend:
         max_input_tokens: int | None = None,
         timeout_s: float = 60,
     ) -> LLMResponse:
+        if os.getenv("RATTEL_PRIVACY_MODE", "LOCAL_PRIVATE") != "AI_ASSISTED":
+            raise ValueError("AI_CONTEXT_BLOCKED_BY_PRIVACY_MODE")
         override = os.environ.get("NS_CARBON_MODEL" if role == "carbon" else "NS_HYDROGEN_MODEL")
         effective_model = model if max_output_tokens is not None else override or model
         url = (
@@ -61,10 +62,18 @@ class GeminiRESTBackend:
         if tools:
             body["tools"] = [{"functionDeclarations": tools}]
 
+        wire = json.dumps(body).encode("utf-8")
+        if max_output_tokens is None:
+            digest = hashlib.sha256(wire).hexdigest()
+            if digest not in os.getenv("RATTEL_APPROVED_AI_CONTEXTS", "").split(","):
+                raise ValueError("CONTEXT_EXPANSION_DENIED")
+        api_key = self.api_key or os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("Missing GEMINI_API_KEY environment variable.")
         req = urllib.request.Request(
             url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
+            data=wire,
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             method="POST",
         )
         started = time.monotonic()

@@ -1,6 +1,7 @@
 """Read-only Alpha 2 gate integration for operator-configured synthetic workspaces."""
 from http.client import HTTPConnection, HTTPException
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 from urllib.parse import urlsplit
@@ -67,7 +68,8 @@ def call_business_verify(base_url, root, registry, expected, timeout):
             return None, "Business verification requires the local Rattel server"
         conn = HTTPConnection(url.hostname, url.port or 80, timeout=min(timeout, 250))
         try:
-            conn.request("POST", "/api/v3/verify", json.dumps({"folder": str(root), "registry": registry}),
+            conn.request("POST", "/api/v3/verify", json.dumps({"folder": str(root), "registry": registry,
+                                                                  "privacy_mode": os.getenv("RATTEL_PRIVACY_MODE", "LOCAL_PRIVATE")}),
                          {"Content-Type": "application/json", "X-Requested-With": "fetch"})
             response = conn.getresponse()
             data = response.read(MAX_REPORT + 1)
@@ -98,6 +100,8 @@ def business_passed(report):
         r.get("valid") is True and r.get("oracle_approved") is True
         and r.get("execution") == "COMPLETE" and r.get("verdict") == "VERIFIED"
         and (r.get("capability"), r.get("evidence_type")) in {
-            ("smt", "FORMAL_PROOF"), ("pbt", "BOUNDED_TEST"), ("stateful", "BOUNDED_TEST")}
+            ("smt", "FORMAL_PROOF"), ("pbt", "BOUNDED_TEST"), ("stateful", "BOUNDED_TEST"),
+            ("http", "BOUNDED_TEST"), ("data_integrity", "BOUNDED_TEST"),
+            ("authorization", "BOUNDED_TEST"), ("cross_service", "BOUNDED_TEST")}
         for r in required
     )

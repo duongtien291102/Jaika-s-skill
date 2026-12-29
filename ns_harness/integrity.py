@@ -36,6 +36,14 @@ def _is_ignored(rel_parts: tuple[str, ...]) -> bool:
     return any(part in IGNORED_DIRS for part in rel_parts)
 
 
+def is_private_path(path):
+    if any(part.lower().startswith(".env") or part.lower() in {"secrets", "credentials", "backups", "dumps"}
+           for part in path.parts):
+        return True
+    return (path.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".dump", ".bak", ".sql", ".pem", ".key", ".csv"}
+            or path.name.lower().startswith(("backup", "dump", "credentials", "secrets")))
+
+
 def take_snapshot(
     workspace_root: Path,
     *,
@@ -52,7 +60,9 @@ def take_snapshot(
         if item.is_symlink():
             continue
         rel = item.relative_to(root)
-        if _is_ignored(rel.parts):
+        if (_is_ignored(rel.parts) or is_private_path(rel)
+                or getattr(item, "is_junction", lambda: False)()
+                or any(getattr(parent, "is_junction", lambda: False)() for parent in item.parents if parent != root)):
             continue
         if not item.is_file():
             continue
