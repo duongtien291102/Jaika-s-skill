@@ -98,6 +98,27 @@ class BusinessEngine(unittest.TestCase):
                 self.assertEqual(report["gate"], "NEEDS_REVIEW")
                 self.assertEqual(report["rows"][0]["reason"], "ORACLE_CONTROLS_FAILED")
 
+    def test_real_business_child_failure_and_timeout(self):
+        for statement, status in (("raise MemoryError()", "RESOURCE_LIMIT"),
+                                  ("import time; time.sleep(10)", "TIMEOUT")):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                env = fixture(root)
+                path = root / "subject.py"
+                path.write_text("def transition(state, action, args):\n    " + statement + "\n", encoding="utf-8")
+                registry = json.loads((root / "registry.json").read_bytes())
+                registry["obligations"][0]["budget"]["seconds"] = 2 if status == "TIMEOUT" else 10
+                write(root, "registry.json", registry)
+                env["RATTEL_BUSINESS_APPROVALS"] = approval_pin(registry["rules"][0], registry["obligations"][0], {
+                    n: hashlib.sha256((root / n).read_bytes()).hexdigest()
+                    for n in ("subject.py", "oracle.json", "spec.json")
+                })
+                with patch.dict(os.environ, env):
+                    report = run(root, "registry.json")
+                self.assertEqual(report["gate"], "INCOMPLETE", report)
+                self.assertEqual(report["rows"][0]["execution"], status, report)
+                self.assertTrue(report["rows"][0]["resources"]["job_limit_applied"])
+
     def test_generated_mutant_and_cross_run_parity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -153,6 +174,15 @@ class BusinessPolicy(unittest.TestCase):
             spec["invariants"][0]["assertion"] = ["import", "os"]
             with self.assertRaisesRegex(ValueError, "Unsupported expression"):
                 plan(spec, "counter.nonnegative")
+
+    def test_scenario_templates_validate_data_not_verdicts(self):
+        from rattel_verify.alpha.scenarios import SCENARIOS, expand
+        action = {"action": "a", "args": {}}
+        domains = {"a": {}}
+        cases = [{"kind": key, "trace": [action] * steps} for key, steps in SCENARIOS.items()]
+        self.assertEqual(len(expand(cases, domains, 2)), 8)
+        with self.assertRaises(ValueError):
+            expand([{"kind": "retry", "trace": [action], "verdict": "VERIFIED"}], domains, 2)
 
     def test_unconfirmed_replay_preserves_finding(self):
         with tempfile.TemporaryDirectory() as td:

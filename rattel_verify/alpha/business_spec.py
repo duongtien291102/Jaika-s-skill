@@ -111,7 +111,8 @@ def trace(value, actions, *, require_domain=True):
 
 
 def plan(spec, rule_id):
-    record(spec, "schema_version initial actions reference invariants examples controls min_generated max_steps")
+    keys = "schema_version initial actions reference invariants examples controls min_generated max_steps"
+    record(spec, keys + (" scenarios" if isinstance(spec, dict) and "scenarios" in spec else ""))
     need(type(spec["schema_version"]) is int and spec["schema_version"] == 1, "Invalid STS version")
     need(len(canonical(spec)) <= 64 * 1024 and isinstance(spec["initial"], dict), "Invalid STS size or initial state")
     bounded_data(spec["initial"])
@@ -155,4 +156,6 @@ def plan(spec, rule_id):
         bounded_data(vector["mutant"])
         need(isinstance(vector["expected"], list) and isinstance(vector["mutant"], list)
              and len(vector["expected"]) == len(vector["mutant"]) == n, "Invalid control outputs")
+    from .scenarios import expand
+    expand(spec.get("scenarios", []), actions, limit)
     return spec

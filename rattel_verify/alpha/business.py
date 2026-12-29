@@ -13,10 +13,6 @@ from .schema import canonical, need, read_input
 
 BRIDGE = ("import sys; sys.path.insert(0,sys.argv[1]); "
           "from rattel_verify.alpha.business_bridge import main; raise SystemExit(main())")
-SCENARIOS = (
-    "duplicate-request", "retry", "state-conflict", "stale-data",
-    "calculation-rounding", "time-boundary", "invalid-workflow", "batch",
-)
 
 
 class LimitReached(Exception):
@@ -145,9 +141,10 @@ def run(request):
     try:
         with target(root, request["fixture"], request["fixture_sha256"]) as invoke:
             if discovery:
-                case = spec["examples"][0]
-                actual = invoke(spec["initial"], case)
-                return {"type": "OBSERVED_TEST", "scope": {"counts": {"observed_steps": len(actual)}}}
+                from .scenarios import expand
+                cases = expand(spec.get("scenarios", []), spec["actions"], spec["max_steps"]) or spec["examples"][:1]
+                counts = {"observed_steps": sum(len(invoke(spec["initial"], case)) for case in cases)}
+                return {"type": "OBSERVED_TEST", "scope": {"counts": counts}}
             result = evaluate_cases(request, spec, invoke)
         if result.get("type") != "PENDING_COUNTEREXAMPLE":
             return result
@@ -212,7 +209,10 @@ def evaluate_cases(request, spec, invoke):
             inspect(explicit_replay)
             return {"type": "BUSINESS_REPLAY", "replay_status": "MATCH" if failing else "MISMATCH",
                     "witness": failing[1] if failing else None}
-        for case in dict((canonical(c), c) for c in [*spec["examples"], *(v["trace"] for v in spec["controls"])]).values():
+        from .scenarios import expand
+        scenarios = expand(spec.get("scenarios", []), spec["actions"], max_steps)
+        mandatory = [*spec["examples"], *scenarios, *(v["trace"] for v in spec["controls"])]
+        for case in {canonical(c): c for c in mandatory}.values():
             if inspect(case):
                 break
         if not failing:
