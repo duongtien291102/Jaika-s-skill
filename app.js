@@ -94,6 +94,15 @@ const els = {
   workspaceFiles: document.getElementById("workspace-files-container"),
 };
 
+function localFetch(path, options = {}) {
+  const endpoint = new URL(path, window.location.href);
+  if (endpoint.protocol !== "http:" || endpoint.hostname !== "127.0.0.1"
+      || endpoint.username || endpoint.password) {
+    return Promise.reject(new Error("BLOCKED_ENDPOINT"));
+  }
+  return fetch(endpoint, { ...options, redirect: "error", cache: "no-store" });
+}
+
 function getApiBase() {
   return els.apiUrl.value.trim().replace(/\/+$/, "");
 }
@@ -319,14 +328,14 @@ function renderReport(report) {
 async function checkConnection() {
   const base = getApiBase();
   try {
-    const res = await fetch(`${base}/api/health`, { method: "GET" });
+    const res = await localFetch(`${base}/api/health`, { method: "GET" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     backendOnline = data.service === "rattel_be";
     if (backendOnline) {
       els.connStatus.dataset.state = "online";
       els.connStatus.textContent = "Connected: rattel_be";
-      const presetRes = await fetch(`${base}/api/presets`);
+      const presetRes = await localFetch(`${base}/api/presets`);
       if (presetRes.ok) {
         const presetData = await presetRes.json();
         if (Array.isArray(presetData.presets) && presetData.presets.length > 0) {
@@ -349,7 +358,7 @@ async function verifySnippet() {
   const presetId = els.presetSelect.value;
   if (backendOnline) {
     try {
-      const res = await fetch(`${getApiBase()}/api/verify-snippet`, {
+      const res = await localFetch(`${getApiBase()}/api/verify-snippet`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ source, preset_id: presets.some((p) => p.id === presetId && p.source === source) ? presetId : "" }),
@@ -379,7 +388,7 @@ async function scanWorkspace() {
   }
   const folder = (document.getElementById("project-folder-input")?.value || "").trim();
   els.workspaceSummary.textContent = "Đang quét workspace...";
-  const res = await fetch(`${getApiBase()}/api/scan-workspace`, {
+  const res = await localFetch(`${getApiBase()}/api/scan-workspace`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
     body: JSON.stringify({ folder }),
@@ -415,7 +424,7 @@ async function pickProjectFolder() {
     btn.textContent = "Đang mở...";
   }
   try {
-    const res = await fetch(`${getApiBase()}/api/pick-folder`, {
+    const res = await localFetch(`${getApiBase()}/api/pick-folder`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: JSON.stringify({ initial_dir: (input?.value || "").trim() }),
@@ -480,7 +489,7 @@ async function cancelInspect() {
   if (cancelBtn) cancelBtn.disabled = true;
   if (statusEl) statusEl.textContent = "Đang hủy...";
   try {
-    await fetch(`${getApiBase()}/api/cancel`, {
+    await localFetch(`${getApiBase()}/api/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: JSON.stringify({ job_id: currentJobId }),
@@ -522,7 +531,7 @@ async function inspectProject() {
 
   try {
     const runFuzz = Boolean(document.getElementById("chk-run-fuzz")?.checked);
-    const res = await fetch(`${getApiBase()}/api/project-inspect-stream`, {
+    const res = await localFetch(`${getApiBase()}/api/project-inspect-stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
       body: JSON.stringify({ folder, run_tests: true, run_fuzz: runFuzz, persist_history: true }),
@@ -602,7 +611,7 @@ async function inspectProject() {
 }
 
 async function fetchHistoryItems(base, id) {
-  const res = await fetch(`${base}/api/history/${encodeURIComponent(id)}`);
+  const res = await localFetch(`${base}/api/history/${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()).items;
 }
@@ -624,7 +633,7 @@ async function showCodeDiff(panel, base, before, after) {
   section.className = "code-diff";
   panel.append(section);
   try {
-    const res = await fetch(`${base}/api/history/${encodeURIComponent(before)}/diff/${encodeURIComponent(after)}`);
+    const res = await localFetch(`${base}/api/history/${encodeURIComponent(before)}/diff/${encodeURIComponent(after)}`);
     if (!res.ok) throw new Error();
     const { diff } = await res.json();
     if (!diff) {
@@ -719,7 +728,7 @@ async function loadHistory() {
   }
   try {
     const base = getApiBase();
-    const res = await fetch(`${base}/api/history`);
+    const res = await localFetch(`${base}/api/history`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = (await res.json()).history || [];
     if (rows.length === 0) {
