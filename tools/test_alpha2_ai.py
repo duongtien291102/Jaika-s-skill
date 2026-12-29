@@ -49,6 +49,46 @@ class Alpha2AI(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 save(out, {})
 
+    def test_reviewed_generated_unit_runs_as_observation(self):
+        import hashlib
+        import os
+        from rattel_ai_assist import render_cases
+        from rattel_verify.alpha.core import run
+        from rattel_verify.alpha.schema import revision
+
+        if os.name != "nt":
+            self.skipTest("Approved runtime fixtures require Windows Job Objects")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source = "def inc(n): return n + 1"
+            (root / "sample.py").write_text(source, encoding="utf-8")
+            code = render_cases(json.dumps(DRAFT["unit_cases"]), [("sample.py", source)])
+            test_code = code.encode("utf-8")
+            (root / "test_generated.py").write_bytes(test_code)
+            mapping = {"fixture": "test_generated.py", "target": "inc", "requires": None,
+                       "ensures": "lambda result,n: result==n+1", "executable_sha256": hashlib.sha256(test_code).hexdigest()}
+            approval = {"state": "APPROVED", "by": "Synthetic review fixture"}
+            oracle = {k: mapping[k] for k in ("target", "requires", "ensures")}
+            (root / "oracle.json").write_text(json.dumps(dict(oracle, approval=approval)), encoding="utf-8")
+            spec = json.dumps({"version": 1, "rules": {"sample.inc": {"1": mapping}}}).encode()
+            (root / "spec.json").write_bytes(spec)
+            rule = dict(id="sample.inc", version=1, approval=approval, provenance="USER_CONFIRMED",
+                        spec="spec.json", spec_hash=hashlib.sha256(spec).hexdigest(), scope="Synthetic",
+                        assumptions=[], exceptions=[])
+            rule["revision_hash"] = revision(rule)
+            obligation = dict(id="sample-test", rule=rule["id"], version=1, rule_revision=rule["revision_hash"],
+                              required=True, applicable=True, reason="Synthetic", capability="unittest",
+                              fixture="test_generated.py", oracle="oracle.json", dependencies=[], budget={"seconds": 8})
+            (root / "registry.json").write_text(json.dumps({"schema_version": 1, "mode": "synthetic",
+                                                           "rules": [rule], "obligations": [obligation]}), encoding="utf-8")
+            with patch.dict(os.environ, {"RATTEL_TRUSTED_PROJECT": td}):
+                result = run(root, "registry.json")
+            self.assertEqual(result["gate"], "INCOMPLETE", result)
+            row = result["rows"][0]
+            self.assertEqual(row["execution"], "COMPLETE", row)
+            self.assertEqual(row["evidence_type"], "OBSERVED_TEST")
+            self.assertEqual(row["scope"]["counts"]["passed"], 1)
+
     def test_forged_approval_and_token_limits(self):
         backend = Mock(return_value=LLMResponse(text=json.dumps(dict(DRAFT, approval="USER_CONFIRMED")),
                                                 input_tokens=1, output_tokens=1))
