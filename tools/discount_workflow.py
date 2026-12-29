@@ -53,35 +53,7 @@ def gemini_response(prompt, workspace=None, *, model="", api_key="", record_mode
 
 
 def codex_response(prompt, workspace=None, *, model="", api_key="", record_model=None):
-    _require_ai_prompt(prompt)
-    cli = shutil.which("codex.exe") or shutil.which("codex")
-    if not cli:
-        raise RuntimeError("Cần cài Codex CLI và chạy codex login.")
-    with tempfile.TemporaryDirectory() as folder:
-        output = Path(folder) / "response.txt"
-        env = os.environ.copy()
-        if api_key:
-            env["CODEX_API_KEY"] = api_key
-        proc = subprocess.run(
-            [cli, "exec", *(["--model", model] if model else []), "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "read-only",
-             "--output-last-message", str(output), "-"],
-            cwd=workspace or folder, env=env, input=prompt, text=True, encoding="utf-8", errors="replace",
-            capture_output=True, timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        if record_model:
-            header = (proc.stderr or "").split("--------", 2)
-            model_line = re.search(r"(?m)^model:\s*([\w./:-]+)\s*$", header[1]) if len(header) > 1 else None
-            if model_line:
-                record_model(model_line.group(1))
-        if proc.returncode or not output.is_file():
-            diagnostic = proc.stderr.lower()
-            reason = next((label for token, label in (
-                ("429", "giới hạn lượt gọi"), ("quota", "giới hạn sử dụng"),
-                ("401", "phiên đăng nhập bị từ chối"), ("403", "yêu cầu bị từ chối"),
-                ("timed out", "hết thời gian kết nối"), ("stream disconnected", "mất kết nối"),
-                ("model", "lỗi CLI hoặc model")) if token in diagnostic), "CLI không trả kết quả")
-            raise RuntimeError(f"Codex exec thất bại (exit {proc.returncode}) · {reason}.")
-        return output.read_text(encoding="utf-8").strip()
+    raise RuntimeError("BLOCKED · PROJECT_OS_ISOLATION_UNAVAILABLE")
 
 
 def codex_guard(source, failure, **codex_options):

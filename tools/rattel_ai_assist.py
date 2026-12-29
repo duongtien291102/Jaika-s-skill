@@ -116,8 +116,9 @@ def _pick_source_candidates(root: Path, files: list[str], language: str, limit: 
         if not (norm.startswith(("src/", "lib/", "utils/", "app/")) or "/" not in norm):
             continue
         try:
-            text = p.read_text(encoding="utf-8-sig", errors="replace")
-        except OSError:
+            from rattel_verify.security import read_approved_ai_source
+            text = read_approved_ai_source(root, rel)
+        except (ValueError, OSError):
             continue
         if not (200 <= len(text) <= 8_000):
             continue
@@ -234,7 +235,7 @@ def boost_tests_with_ai(
     output.mkdir(parents=True, exist_ok=True)
     def finish(status, reason, **fields):
         result = dict(status=status, reason=reason, functional_evidence=False, **fields)
-        (output / "decision.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        (output / "decision.json").write_text(json.dumps(minimize(result), ensure_ascii=False, indent=2), encoding="utf-8")
         return result
 
     if cancelled():
@@ -327,5 +328,5 @@ def boost_tests_with_ai(
         ),
     }
 
-    (output / "decision.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    (output / "decision.json").write_text(json.dumps(minimize(result), ensure_ascii=False, indent=2), encoding="utf-8")
     return result

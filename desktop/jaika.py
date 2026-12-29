@@ -470,6 +470,9 @@ class Runner(QThread):
             if self.project is None:
                 raise RuntimeError("Chưa chọn thư mục dự án.")
             source = self.project
+            if self.engine not in ("rattel", "rattel_ai", "haness"):
+                from rattel_verify.trust import ISOLATION_REQUIRED
+                raise PermissionError(ISOLATION_REQUIRED)
             if self.engine == "rattel_ai":
                 from rattel_ai_assist import boost_tests_with_ai, triage_rattel_report, provider_call
 
@@ -589,7 +592,7 @@ class Runner(QThread):
                                  codex_options={**(self.codex_options or {}), "record_model": record_model},
                                  record_context=record_context)
                 patch = output / "changes.diff"
-                patch.write_text("\n".join(line for _, lines in changes for line in lines), encoding="utf-8")
+                patch.write_text(mask_secrets("\n".join(line for _, lines in changes for line in lines)), encoding="utf-8")
                 self.progress.emit(3, "Lưu file đã sửa và diff", str(output))
                 record.update(status="Hoàn tất", ended=now(), diffs=dict(changes))
                 save_run(runs, record)
@@ -608,9 +611,9 @@ class Runner(QThread):
                 try:
                     save_run(runs, record)
                 except OSError as storage_error:
-                    self.failed.emit(f"{exc} · Không lưu được lịch sử: {storage_error}")
+                    self.failed.emit(mask_secrets(f"{exc} · Không lưu được lịch sử: {storage_error}"))
                     return
-            self.failed.emit(str(exc))
+            self.failed.emit(mask_secrets(str(exc)))
 
 
 def viewer():
@@ -1271,7 +1274,7 @@ class Jaika(QMainWindow):
         def save_notes():
             try:
                 note_path.parent.mkdir(parents=True, exist_ok=True)
-                note_path.write_text(notes.toPlainText(), encoding="utf-8")
+                note_path.write_text(mask_secrets(notes.toPlainText()), encoding="utf-8")
                 save.setText("Đã lưu ghi chú")
             except OSError as exc:
                 QMessageBox.warning(dialog, "Lưu ghi chú", str(exc))

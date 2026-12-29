@@ -133,8 +133,9 @@ def repair(workspace, files, instruction, *, destination=None, codex_options=Non
             manifest[name] = "Bỏ qua · vượt 1 MB"
             continue
         try:
-            text = path.read_bytes().decode("utf-8")
-        except UnicodeDecodeError:
+            from rattel_verify.security import read_approved_ai_source
+            text = read_approved_ai_source(workspace, name)
+        except (ValueError, OSError):
             manifest[name] = "Bỏ qua · không phải UTF-8"
             continue
         sources[name] = text
@@ -145,7 +146,7 @@ def repair(workspace, files, instruction, *, destination=None, codex_options=Non
         else:
             manifest[name] = "Bỏ qua · vượt ngân sách 24.000 ký tự"
     prompt = (
-        'Implement the requested change in this workspace. Read additional source and tests if needed. '
+        'Implement the requested change using only the approved source supplied below. '
         'Return only a JSON array of exact replacements: [{"path":"relative/path","old":"unique text","new":"replacement"}]. '
         'Use only existing implementation files; preserve tests, public behavior and test discovery. '
         'Do not write files or run tests yourself.\nRequest and evidence:\n' + instruction + '\n' + '\n'.join(context)
@@ -225,7 +226,8 @@ def run_project(source, runs, step, *, codex_options=None):
         payload["source"] += f"\nZ3: COUNTEREXAMPLE → {final['smt']['status']}"
     out = diff_path(first, last)
     temp = out.with_suffix(".tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    from rattel_verify.security import minimize
+    temp.write_text(json.dumps(minimize(payload), ensure_ascii=False), encoding="utf-8")
     temp.replace(out)
     verdict = "PASS" if final["passed"] and not skipped else "FAIL"
     step(8, "So sánh log và diff", f"FAIL → {verdict} · #{first} → #{last}")
