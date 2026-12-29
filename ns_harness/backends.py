@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 from typing import Any
 
@@ -27,9 +28,12 @@ class GeminiRESTBackend:
         system_prompt: str,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        max_output_tokens: int | None = None,
+        max_input_tokens: int | None = None,
+        timeout_s: float = 60,
     ) -> LLMResponse:
         override = os.environ.get("NS_CARBON_MODEL" if role == "carbon" else "NS_HYDROGEN_MODEL")
-        effective_model = override or model
+        effective_model = model if max_output_tokens is not None else override or model
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{effective_model}:generateContent"
@@ -43,6 +47,17 @@ class GeminiRESTBackend:
             "contents": contents,
             "generationConfig": {"thinkingConfig": {"thinkingLevel": thinking.upper()}},
         }
+        if max_output_tokens is not None:
+            if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 8192:
+                raise ValueError("Invalid output token budget")
+            if model != "gemini-2.5-flash-lite" or tools:
+                raise ValueError("Model or tool use outside the bounded generation profile")
+            if type(max_input_tokens) is not int or not 1 <= max_input_tokens <= 32768:
+                raise ValueError("Invalid input token budget")
+            body["generationConfig"] = {
+                "maxOutputTokens": max_output_tokens, "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingBudget": 0},
+            }
         if tools:
             body["tools"] = [{"functionDeclarations": tools}]
 
@@ -52,8 +67,27 @@ class GeminiRESTBackend:
             headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        started = time.monotonic()
+        if max_output_tokens is not None:
+            payload = {"generateContentRequest": {**body, "model": f"models/{effective_model}"}}
+            count_url = url.replace(":generateContent", ":countTokens")
+            count_req = urllib.request.Request(count_url, data=json.dumps(payload).encode("utf-8"),
+                                               headers=req.headers, method="POST")
+            with urllib.request.urlopen(count_req, timeout=timeout_s) as response:
+                tokens = json.loads(response.read(4097)).get("totalTokens")
+            if type(tokens) is not int or not 1 <= tokens <= max_input_tokens:
+                raise ValueError("Provider input exceeds the token budget")
+        remaining = timeout_s - (time.monotonic() - started)
+        if remaining <= 0:
+            raise TimeoutError("Provider budget expired before generation")
+        with urllib.request.urlopen(req, timeout=remaining) as resp:
+            if max_output_tokens is None:
+                raw = resp.read()
+            else:
+                raw = resp.read(65537)
+                if len(raw) > 65536:
+                    raise ValueError("Bounded provider response exceeds limit")
+            data = json.loads(raw.decode("utf-8"))
 
         text_parts: list[str] = []
         calls: list[ToolCallRequest] = []
@@ -68,6 +102,13 @@ class GeminiRESTBackend:
                     calls.append(ToolCallRequest(name=str(fc.get("name", "")), args=dict(fc.get("args") or {})))
 
         usage = data.get("usageMetadata") or {}
+        if max_output_tokens is not None and (type(usage.get("promptTokenCount")) is not int
+                                              or type(usage.get("candidatesTokenCount")) is not int):
+            raise ValueError("Provider did not report token usage")
+        if max_output_tokens is not None and (usage["promptTokenCount"] > max_input_tokens
+                                              or usage["candidatesTokenCount"] + int(usage.get("thoughtsTokenCount") or 0)
+                                              > max_output_tokens):
+            raise ValueError("Provider reported usage outside the budget")
         return LLMResponse(
             text="\n".join(text_parts),
             tool_calls=calls,
