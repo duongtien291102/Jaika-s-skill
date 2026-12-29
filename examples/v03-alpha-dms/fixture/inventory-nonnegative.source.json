@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "approval_revision": 1,
+  "statement": "T\u1ed3n kh\u1ea3 d\u1ee5ng kh\u00f4ng \u00e2m n\u1ebfu kh\u00f4ng cho ph\u00e9p b\u00e1n \u00e2m.",
+  "scope": "DMS Synthetic Pilot",
+  "rules": {
+    "inventory.nonnegative": {
+      "1": {
+        "fixture": "inventory.py",
+        "oracle": "inventory-nonnegative.sts.json",
+        "oracle_sha256": "3ced21dac2665ad445880b58d6a12acadcd44b8d1f8fbf6e1f6bb38e0523af50"
+      }
+    }
+  }
+}

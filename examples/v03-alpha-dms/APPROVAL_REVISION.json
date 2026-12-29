@@ -1,0 +1,38 @@
+{
+  "approval_revision": 1,
+  "scope": "DMS Synthetic Pilot only",
+  "reviewer_role": "Product Owner",
+  "origin": "Explicit USER_CONFIRMED approval in Alpha 2 implementation conversation",
+  "rules": {
+    "inventory.nonnegative": {
+      "revision": 1,
+      "rule_revision_sha256": "c8563b14b65f1bb58ffdd969f539a038138afe65ee91e4b0bae74f931d069c15",
+      "spec_sha256": "7bdefd9fd7b4e75b4b356340c41f37c94919bfce1c0b73f58c80a751b77142d8",
+      "approval_pin": "699572f9b4a36121b9a134b2dc7c755c69ecd97eb616625a835de2b03b6e0f61"
+    },
+    "inventory.available": {
+      "revision": 1,
+      "rule_revision_sha256": "6dec398345243df8c681e532b46372ed63951194f0293b990707f4368e1c850d",
+      "spec_sha256": "81a7d71b96cf7d971ca130480fb0e27f92d159864c81c0aa07544a5e420e00ba",
+      "approval_pin": "e3f2de3a778bb08af2368a840a51fbe065218574faa8878407faf56151fa1a2e"
+    },
+    "inventory.reject.no_effect": {
+      "revision": 1,
+      "rule_revision_sha256": "39778c0973bfe3dbf70b563dc4e558a8301b352a40d7fdd4e7065194a6ab05c9",
+      "spec_sha256": "4581c2c86b941526fb716da3e7f0b1ad74a4de59b8b98f13aa4084c855259093",
+      "approval_pin": "a8d19912266a62928f4fa36714a3ca25083a429853b7d695185d77fb04f9a04e"
+    },
+    "inventory.reserve.idempotency": {
+      "revision": 1,
+      "rule_revision_sha256": "a33e18f34eb0f43c2e9ea823739dd7fcdddefebf6b72a39b806e07776c92ecdd",
+      "spec_sha256": "2d4e694473cf3a89150e63ffbd478bc2afd12c2bf15c1938af3082510a1abc7f",
+      "approval_pin": "aa041b93e9a9b4a8fad4aea54b8bb137112c611a351eec355ef7157cb057a622"
+    },
+    "inventory.cancel.once": {
+      "revision": 1,
+      "rule_revision_sha256": "8f1debee19461d6d291ea7d7580c3e95d9e3eba5afe3cc429cb98d799d30c8d5",
+      "spec_sha256": "821f05443a52ef536e3dad0dd4341eb90dd25dff029cc2e28bcf9ab315cbf9a0",
+      "approval_pin": "c89b1133f6e5304e53d1f401ba978697d6190f6ee6d62ab0961ea02100abcab9"
+    }
+  }
+}

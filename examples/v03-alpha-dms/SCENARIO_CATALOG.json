@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "scope": "Synthetic scenario design. Only the five pinned pilot rules are approved.",
+  "scenarios": {
+    "duplicate-request": "Reserve twice with the same key and payload after success.",
+    "retry": "Repeat a request with the same key. Failure retry policy requires a separate rule.",
+    "state-conflict": "Compare outcomes around two sequential actions with conflicting preconditions.",
+    "stale-data": "Submit an action against an older revision.",
+    "calculation-rounding": "Compare arithmetic at an explicit rounding boundary only after review.",
+    "time-boundary": "Run equivalent actions on both sides of an injected cutoff.",
+    "invalid-workflow": "Attempt an operation without its prerequisite state.",
+    "batch": "Compare all-or-nothing and partial completion as competing proposals."
+  }
+}

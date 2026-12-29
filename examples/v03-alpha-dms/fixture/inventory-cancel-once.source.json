@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "approval_revision": 1,
+  "statement": "H\u1ee7y reservation h\u1ee3p l\u1ec7 gi\u1ea3i ph\u00f3ng \u0111\u00fang s\u1ed1 l\u01b0\u1ee3ng \u0111\u00e3 gi\u1eef, ch\u1ec9 m\u1ed9t l\u1ea7n.",
+  "scope": "DMS Synthetic Pilot",
+  "rules": {
+    "inventory.cancel.once": {
+      "1": {
+        "fixture": "inventory.py",
+        "oracle": "inventory-cancel-once.sts.json",
+        "oracle_sha256": "d86a69ebc3cd20a33f40a42f417c65ac687f9c5f25c3733d47a832cd03b58ce2"
+      }
+    }
+  }
+}

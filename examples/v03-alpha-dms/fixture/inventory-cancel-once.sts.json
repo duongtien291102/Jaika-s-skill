@@ -1,0 +1,358 @@
+{
+  "schema_version": 1,
+  "initial": {
+    "available": 1,
+    "reservations": {
+      "A": {
+        "quantity": 1,
+        "active": true
+      }
+    }
+  },
+  "actions": {
+    "cancel": {
+      "key": [
+        "A"
+      ]
+    }
+  },
+  "comparison": "invariants",
+  "reference": {
+    "cancel": [
+      "if",
+      [
+        "and",
+        [
+          "not",
+          [
+            "eq",
+            [
+              "get",
+              [
+                "ref",
+                "pre",
+                "reservations"
+              ],
+              [
+                "ref",
+                "args",
+                "key"
+              ],
+              null
+            ],
+            null
+          ]
+        ],
+        [
+          "get",
+          [
+            "get",
+            [
+              "ref",
+              "pre",
+              "reservations"
+            ],
+            [
+              "ref",
+              "args",
+              "key"
+            ],
+            null
+          ],
+          "active",
+          false
+        ]
+      ],
+      {
+        "post": {
+          "available": [
+            "add",
+            [
+              "ref",
+              "pre",
+              "available"
+            ],
+            [
+              "get",
+              [
+                "get",
+                [
+                  "ref",
+                  "pre",
+                  "reservations"
+                ],
+                [
+                  "ref",
+                  "args",
+                  "key"
+                ],
+                null
+              ],
+              "quantity",
+              0
+            ]
+          ],
+          "reservations": [
+            "put",
+            [
+              "ref",
+              "pre",
+              "reservations"
+            ],
+            [
+              "ref",
+              "args",
+              "key"
+            ],
+            {
+              "quantity": [
+                "get",
+                [
+                  "get",
+                  [
+                    "ref",
+                    "pre",
+                    "reservations"
+                  ],
+                  [
+                    "ref",
+                    "args",
+                    "key"
+                  ],
+                  null
+                ],
+                "quantity",
+                0
+              ],
+              "active": false
+            }
+          ]
+        },
+        "result": {
+          "accepted": true,
+          "reservation": [
+            "ref",
+            "args",
+            "key"
+          ]
+        }
+      },
+      {
+        "post": [
+          "ref",
+          "pre",
+          ""
+        ],
+        "result": {
+          "accepted": false,
+          "reservation": null
+        }
+      }
+    ]
+  },
+  "examples": [
+    [
+      {
+        "action": "cancel",
+        "args": {
+          "key": "A"
+        }
+      },
+      {
+        "action": "cancel",
+        "args": {
+          "key": "A"
+        }
+      }
+    ]
+  ],
+  "invariants": [
+    {
+      "id": "inventory-assertion",
+      "rule": "inventory.cancel.once",
+      "scope": "cross-operation",
+      "phase": "post",
+      "guard": [
+        "and",
+        [
+          "eq",
+          [
+            "ref",
+            "action",
+            ""
+          ],
+          "cancel"
+        ],
+        [
+          "not",
+          [
+            "eq",
+            [
+              "get",
+              [
+                "ref",
+                "pre",
+                "reservations"
+              ],
+              [
+                "ref",
+                "args",
+                "key"
+              ],
+              null
+            ],
+            null
+          ]
+        ]
+      ],
+      "assertion": [
+        "eq",
+        [
+          "ref",
+          "post",
+          "available"
+        ],
+        [
+          "if",
+          [
+            "get",
+            [
+              "get",
+              [
+                "ref",
+                "pre",
+                "reservations"
+              ],
+              [
+                "ref",
+                "args",
+                "key"
+              ],
+              null
+            ],
+            "active",
+            false
+          ],
+          [
+            "add",
+            [
+              "ref",
+              "pre",
+              "available"
+            ],
+            [
+              "get",
+              [
+                "get",
+                [
+                  "ref",
+                  "pre",
+                  "reservations"
+                ],
+                [
+                  "ref",
+                  "args",
+                  "key"
+                ],
+                null
+              ],
+              "quantity",
+              0
+            ]
+          ],
+          [
+            "ref",
+            "pre",
+            "available"
+          ]
+        ]
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "trace": [
+        {
+          "action": "cancel",
+          "args": {
+            "key": "A"
+          }
+        },
+        {
+          "action": "cancel",
+          "args": {
+            "key": "A"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "post": {
+            "available": 2,
+            "reservations": {
+              "A": {
+                "quantity": 1,
+                "active": false
+              }
+            }
+          },
+          "result": {
+            "accepted": true,
+            "reservation": "A"
+          }
+        },
+        {
+          "post": {
+            "available": 2,
+            "reservations": {
+              "A": {
+                "quantity": 1,
+                "active": false
+              }
+            }
+          },
+          "result": {
+            "accepted": false,
+            "reservation": null
+          }
+        }
+      ],
+      "mutant": [
+        {
+          "post": {
+            "available": 2,
+            "reservations": {
+              "A": {
+                "quantity": 1,
+                "active": false
+              }
+            }
+          },
+          "result": {
+            "accepted": true,
+            "reservation": "A"
+          }
+        },
+        {
+          "post": {
+            "available": 3,
+            "reservations": {
+              "A": {
+                "quantity": 1,
+                "active": false
+              }
+            }
+          },
+          "result": {
+            "accepted": false,
+            "reservation": null
+          }
+        }
+      ],
+      "assertion": "inventory-assertion",
+      "step": 2
+    }
+  ],
+  "min_generated": 2,
+  "max_steps": 6
+}

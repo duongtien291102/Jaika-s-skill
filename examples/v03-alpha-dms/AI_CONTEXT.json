@@ -1,0 +1,6 @@
+{
+  "mode": "synthetic",
+  "rule": "inventory.reserve.idempotency",
+  "statement": "After a successful reservation, repeating the same key and payload returns the prior result with no second stock decrement.",
+  "actions": {"reserve": {"key": ["A", "B"], "quantity": [1]}}
+}

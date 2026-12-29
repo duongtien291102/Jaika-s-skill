@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "approval_revision": 1,
+  "statement": "\u0110\u1eb7t h\u00e0ng kh\u00f4ng v\u01b0\u1ee3t t\u1ed3n kho kh\u1ea3 d\u1ee5ng.",
+  "scope": "DMS Synthetic Pilot",
+  "rules": {
+    "inventory.available": {
+      "1": {
+        "fixture": "inventory.py",
+        "oracle": "inventory-available.sts.json",
+        "oracle_sha256": "90b3f591c565f96d201beec5ee8fd920732585bb53e8955077dc027cce66ce13"
+      }
+    }
+  }
+}

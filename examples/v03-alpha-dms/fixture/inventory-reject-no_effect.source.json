@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "approval_revision": 1,
+  "statement": "\u0110\u1eb7t h\u00e0ng th\u1ea5t b\u1ea1i gi\u1eef nguy\u00ean state nghi\u1ec7p v\u1ee5 li\u00ean quan.",
+  "scope": "DMS Synthetic Pilot",
+  "rules": {
+    "inventory.reject.no_effect": {
+      "1": {
+        "fixture": "inventory.py",
+        "oracle": "inventory-reject-no_effect.sts.json",
+        "oracle_sha256": "890ce36c0bc7bd854a052186724242144a4de959a80a0ae345dde66affa83237"
+      }
+    }
+  }
+}

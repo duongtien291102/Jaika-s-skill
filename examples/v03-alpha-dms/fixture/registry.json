@@ -1,0 +1,163 @@
+{
+  "schema_version": 2,
+  "mode": "synthetic",
+  "rules": [
+    {
+      "id": "inventory.nonnegative",
+      "version": 1,
+      "provenance": "USER_CONFIRMED",
+      "approval": {
+        "state": "APPROVED",
+        "by": "Product Owner \u00b7 DMS Synthetic Pilot \u00b7 revision 1"
+      },
+      "spec": "inventory-nonnegative.source.json",
+      "spec_hash": "7bdefd9fd7b4e75b4b356340c41f37c94919bfce1c0b73f58c80a751b77142d8",
+      "scope": "DMS Synthetic Pilot",
+      "assumptions": [],
+      "exceptions": [],
+      "revision_hash": "c8563b14b65f1bb58ffdd969f539a038138afe65ee91e4b0bae74f931d069c15"
+    },
+    {
+      "id": "inventory.available",
+      "version": 1,
+      "provenance": "USER_CONFIRMED",
+      "approval": {
+        "state": "APPROVED",
+        "by": "Product Owner \u00b7 DMS Synthetic Pilot \u00b7 revision 1"
+      },
+      "spec": "inventory-available.source.json",
+      "spec_hash": "81a7d71b96cf7d971ca130480fb0e27f92d159864c81c0aa07544a5e420e00ba",
+      "scope": "DMS Synthetic Pilot",
+      "assumptions": [],
+      "exceptions": [],
+      "revision_hash": "6dec398345243df8c681e532b46372ed63951194f0293b990707f4368e1c850d"
+    },
+    {
+      "id": "inventory.reject.no_effect",
+      "version": 1,
+      "provenance": "USER_CONFIRMED",
+      "approval": {
+        "state": "APPROVED",
+        "by": "Product Owner \u00b7 DMS Synthetic Pilot \u00b7 revision 1"
+      },
+      "spec": "inventory-reject-no_effect.source.json",
+      "spec_hash": "4581c2c86b941526fb716da3e7f0b1ad74a4de59b8b98f13aa4084c855259093",
+      "scope": "DMS Synthetic Pilot",
+      "assumptions": [],
+      "exceptions": [],
+      "revision_hash": "39778c0973bfe3dbf70b563dc4e558a8301b352a40d7fdd4e7065194a6ab05c9"
+    },
+    {
+      "id": "inventory.reserve.idempotency",
+      "version": 1,
+      "provenance": "USER_CONFIRMED",
+      "approval": {
+        "state": "APPROVED",
+        "by": "Product Owner \u00b7 DMS Synthetic Pilot \u00b7 revision 1"
+      },
+      "spec": "inventory-reserve-idempotency.source.json",
+      "spec_hash": "2d4e694473cf3a89150e63ffbd478bc2afd12c2bf15c1938af3082510a1abc7f",
+      "scope": "DMS Synthetic Pilot",
+      "assumptions": [],
+      "exceptions": [],
+      "revision_hash": "a33e18f34eb0f43c2e9ea823739dd7fcdddefebf6b72a39b806e07776c92ecdd"
+    },
+    {
+      "id": "inventory.cancel.once",
+      "version": 1,
+      "provenance": "USER_CONFIRMED",
+      "approval": {
+        "state": "APPROVED",
+        "by": "Product Owner \u00b7 DMS Synthetic Pilot \u00b7 revision 1"
+      },
+      "spec": "inventory-cancel-once.source.json",
+      "spec_hash": "821f05443a52ef536e3dad0dd4341eb90dd25dff029cc2e28bcf9ab315cbf9a0",
+      "scope": "DMS Synthetic Pilot",
+      "assumptions": [],
+      "exceptions": [],
+      "revision_hash": "8f1debee19461d6d291ea7d7580c3e95d9e3eba5afe3cc429cb98d799d30c8d5"
+    }
+  ],
+  "obligations": [
+    {
+      "id": "inventory-nonnegative",
+      "rule": "inventory.nonnegative",
+      "version": 1,
+      "rule_revision": "c8563b14b65f1bb58ffdd969f539a038138afe65ee91e4b0bae74f931d069c15",
+      "required": true,
+      "applicable": true,
+      "reason": "Approved synthetic pilot",
+      "capability": "pbt",
+      "fixture": "inventory.py",
+      "oracle": "inventory-nonnegative.sts.json",
+      "dependencies": [],
+      "budget": {
+        "seconds": 15
+      }
+    },
+    {
+      "id": "inventory-available",
+      "rule": "inventory.available",
+      "version": 1,
+      "rule_revision": "6dec398345243df8c681e532b46372ed63951194f0293b990707f4368e1c850d",
+      "required": true,
+      "applicable": true,
+      "reason": "Approved synthetic pilot",
+      "capability": "pbt",
+      "fixture": "inventory.py",
+      "oracle": "inventory-available.sts.json",
+      "dependencies": [],
+      "budget": {
+        "seconds": 15
+      }
+    },
+    {
+      "id": "inventory-reject-no_effect",
+      "rule": "inventory.reject.no_effect",
+      "version": 1,
+      "rule_revision": "39778c0973bfe3dbf70b563dc4e558a8301b352a40d7fdd4e7065194a6ab05c9",
+      "required": true,
+      "applicable": true,
+      "reason": "Approved synthetic pilot",
+      "capability": "pbt",
+      "fixture": "inventory.py",
+      "oracle": "inventory-reject-no_effect.sts.json",
+      "dependencies": [],
+      "budget": {
+        "seconds": 15
+      }
+    },
+    {
+      "id": "inventory-reserve-idempotency",
+      "rule": "inventory.reserve.idempotency",
+      "version": 1,
+      "rule_revision": "a33e18f34eb0f43c2e9ea823739dd7fcdddefebf6b72a39b806e07776c92ecdd",
+      "required": true,
+      "applicable": true,
+      "reason": "Approved synthetic pilot",
+      "capability": "stateful",
+      "fixture": "inventory.py",
+      "oracle": "inventory-reserve-idempotency.sts.json",
+      "dependencies": [],
+      "budget": {
+        "seconds": 15
+      }
+    },
+    {
+      "id": "inventory-cancel-once",
+      "rule": "inventory.cancel.once",
+      "version": 1,
+      "rule_revision": "8f1debee19461d6d291ea7d7580c3e95d9e3eba5afe3cc429cb98d799d30c8d5",
+      "required": true,
+      "applicable": true,
+      "reason": "Approved synthetic pilot",
+      "capability": "stateful",
+      "fixture": "inventory.py",
+      "oracle": "inventory-cancel-once.sts.json",
+      "dependencies": [],
+      "budget": {
+        "seconds": 15
+      }
+    }
+  ]
+}
