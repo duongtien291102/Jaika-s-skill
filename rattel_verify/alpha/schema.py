@@ -2,8 +2,6 @@
 from hashlib import sha256
 import heapq
 import json
-import os
-from pathlib import Path
 import re
 
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\Z")
@@ -30,19 +28,8 @@ def record(obj, names):
 
 
 def read_input(root, rel):
-    need(isinstance(rel, str) and len(rel) <= 240, "Invalid input path")
-    path = Path(rel)
-    need(not path.anchor and bool(path.parts) and not any(
-        part == ".." or ":" in part or part.endswith((".", " "))
-        or (os.name == "nt" and (os.path.isreserved(part) if hasattr(os.path, "isreserved")
-                                 else Path(part).is_reserved()))
-        for part in path.parts), "Unsafe input path")
-    current = root
-    for part in path.parts:
-        current = current / part
-        need(not current.is_symlink() and not getattr(current, "is_junction", lambda: False)(), "Linked input")
-    from ..security import is_sensitive_path
-    need(not is_sensitive_path(rel), "Sensitive input")
+    from ..security import workspace_file
+    current = workspace_file(root, rel)
     with current.open("rb") as stream:
         data = stream.read(MAX_INPUT + 1)
     need(len(data) <= MAX_INPUT, "Input exceeds size limit")

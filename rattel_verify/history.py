@@ -33,7 +33,8 @@ def save_report(report: dict[str, Any], history_dir: Path | None = None) -> Path
     while out_path.exists():
         ts_ms += 1
         out_path = target_dir / f"{ts_ms}.json"
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    from .security import minimize
+    out_path.write_text(json.dumps(minimize(report), ensure_ascii=False, indent=2), encoding="utf-8")
     return out_path
 
 

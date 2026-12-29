@@ -110,6 +110,7 @@ def inventory_project(root: Path) -> tuple[list[str], list[str], list[str]]:
     files: list[str] = []
     manifests: list[str] = []
     excluded: list[str] = []
+    from .security import linked
     stack: list[Path] = [root]
 
     while stack:
@@ -119,20 +120,22 @@ def inventory_project(root: Path) -> tuple[list[str], list[str], list[str]]:
         except OSError:
             continue
         for entry in entries:
-            if entry.name.startswith(".") or entry.is_symlink():
-                continue
             rel = entry.relative_to(root).as_posix()
+            if is_sensitive_path(rel):
+                excluded.append(rel)
+                continue
+            if entry.name.startswith(".") or linked(entry):
+                continue
             if entry.is_dir():
                 if entry.name.lower() not in OMIT_DIRS:
                     stack.append(entry)
                 continue
+            if not entry.is_file():
+                continue
             if entry.name in ("package.json", "go.mod", "Cargo.toml", "pyproject.toml") or entry.name.endswith(".csproj"):
                 manifests.append(rel)
             if CODE_EXT_RE.search(entry.name):
-                if is_sensitive_path(rel):
-                    excluded.append(rel)
-                else:
-                    files.append(rel)
+                files.append(rel)
     return sorted(files), sorted(manifests), sorted(excluded)
 
 
