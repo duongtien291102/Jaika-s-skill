@@ -92,6 +92,12 @@ def call_business_verify(base_url, root, registry, expected, timeout):
 def business_passed(report):
     if not report or report.get("gate") != "PASS" or report.get("stale") is not False:
         return False
+    try:
+        from rattel_verify.security import minimize
+        if minimize(report) != report:
+            return False
+    except (ImportError, RecursionError, TypeError, ValueError):
+        return False
     rows = report.get("rows", [])
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         return False

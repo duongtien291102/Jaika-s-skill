@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
-import shlex
 import subprocess
-import sys
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -87,15 +85,21 @@ def _git_dirty_files(workspace_root: Path) -> list[str]:
 
 
 def _iter_workspace_files(workspace_root: Path) -> list[Path]:
+    from .integrity import is_private_path
+
     found: list[Path] = []
-    for item in sorted(workspace_root.rglob("*")):
-        if not item.is_file():
-            continue
-        if any(part in EXCLUDED_DIRS for part in item.relative_to(workspace_root).parts):
-            continue
-        if item.suffix.lower() in SCAN_EXTENSIONS:
-            found.append(item)
-    return found
+    pending = [workspace_root]
+    while pending:
+        current = pending.pop()
+        for item in sorted(current.iterdir()):
+            if (item.name in EXCLUDED_DIRS or is_private_path(item.relative_to(workspace_root))
+                    or item.is_symlink() or getattr(item, "is_junction", lambda: False)()):
+                continue
+            if item.is_dir():
+                pending.append(item)
+            elif item.is_file() and item.suffix.lower() in SCAN_EXTENSIONS:
+                found.append(item)
+    return sorted(found)
 
 
 def _check_blast_radius(
@@ -145,29 +149,7 @@ def _check_python_ast_syntax(workspace_root: Path) -> CheckResult:
 
 
 def _check_unit_tests(workspace_root: Path, policy: NegativeSpacePolicy) -> CheckResult:
-    cmd_str = policy.test_command.strip()
-    if not cmd_str:
-        return CheckResult(name="unit_tests", passed=True, details=["No test command configured."])
-    parts = shlex.split(cmd_str, posix=True)
-    if parts and parts[0] in ("python", "python3"):
-        parts[0] = sys.executable
-    try:
-        proc = subprocess.run(
-            parts,
-            cwd=str(workspace_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-        )
-        if proc.returncode == 0:
-            return CheckResult(name="unit_tests", passed=True, details=[])
-        combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
-        tail_lines = [line for line in combined.splitlines() if line.strip()][-10:]
-        return CheckResult(name="unit_tests", passed=False, details=tail_lines or [f"Exit code {proc.returncode}"])
-    except Exception as exc:
-        return CheckResult(name="unit_tests", passed=False, details=[f"Test runner error: {exc}"])
+    return CheckResult(name="unit_tests", passed=False, details=["PROJECT_OS_ISOLATION_UNAVAILABLE"])
 
 
 def run_verification(

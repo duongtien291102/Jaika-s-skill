@@ -317,6 +317,15 @@ def run_task(
             result_payload["severity"] = "critical"
             result_payload["warning"] = "DO NOT COMMIT — forbidden files touched"
 
+        try:
+            from rattel_verify.security import minimize
+        except ImportError:
+            return {"passed": False, "exit_code": EXIT_ERROR, "reason": "PRIVACY_GUARD_UNAVAILABLE"}
+        minimized = minimize(result_payload)
+        if minimized.get("verify_report") != result_payload.get("verify_report"):
+            minimized.update(passed=False, exit_code=EXIT_VERIFY_FAILED,
+                             verify_report=None, verify_error="EVIDENCE_PRIVACY_REVIEW_REQUIRED")
+        result_payload = minimized
         hist_dir = Path.home() / ".harness" / "results"
         try:
             hist_dir.mkdir(parents=True, exist_ok=True)
@@ -329,7 +338,8 @@ def run_task(
         except OSError:
             pass
 
-        _emit(on_event, "done", {"run_id": run_id, "passed": passed, "exit_code": exit_code, "duration_s": duration_s})
+        _emit(on_event, "done", {"run_id": run_id, "passed": result_payload["passed"],
+                                "exit_code": result_payload["exit_code"], "duration_s": duration_s})
         return result_payload
     finally:
         if not keep_spec:

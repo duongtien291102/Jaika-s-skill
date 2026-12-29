@@ -63,6 +63,12 @@ class GeminiRESTBackend:
             body["tools"] = [{"functionDeclarations": tools}]
 
         wire = json.dumps(body).encode("utf-8")
+        try:
+            from rattel_verify.security import approve_ai_context
+            approve_ai_context(wire.decode("utf-8"))
+        except (ImportError, ValueError, RecursionError) as exc:
+            raise ValueError("CONTEXT_EXPANSION_DENIED") from exc
+
         if max_output_tokens is None:
             digest = hashlib.sha256(wire).hexdigest()
             if digest not in os.getenv("RATTEL_APPROVED_AI_CONTEXTS", "").split(","):
@@ -149,42 +155,7 @@ class AntigravitySDKBackend:
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
     ) -> LLMResponse:
-        del tools
-        import asyncio
-
-        from google.antigravity import (  # type: ignore[import-not-found]
-            Agent,
-            GeminiAPIEndpoint,
-            GeminiModelOptions,
-            LocalAgentConfig,
-            ModelTarget,
-            ThinkingLevel,
-        )
-
-        level_map = {
-            "low": ThinkingLevel.LOW,
-            "medium": ThinkingLevel.MEDIUM,
-            "high": ThinkingLevel.HIGH,
-        }
-        target_name = os.environ.get("NS_CARBON_MODEL" if role == "carbon" else "NS_HYDROGEN_MODEL") or model
-        prompt = "\n\n".join(str(m.get("content", "")) for m in messages)
-
-        async def _run() -> str:
-            cfg = LocalAgentConfig(
-                system_instructions=system_prompt,
-                model=ModelTarget(
-                    name=target_name,
-                    endpoint=GeminiAPIEndpoint(
-                        options=GeminiModelOptions(thinking_level=level_map.get(thinking, ThinkingLevel.MEDIUM))
-                    ),
-                ),
-            )
-            async with Agent(cfg) as agent:
-                resp = await agent.chat(prompt)
-                return await resp.text()
-
-        text = asyncio.run(_run())
-        return LLMResponse(text=text, input_tokens=len(prompt) // 4, output_tokens=len(text) // 4)
+        raise ValueError("AI_PROVIDER_BOUNDARY_UNAVAILABLE")
 
 
 class DemoSimulationBackend:

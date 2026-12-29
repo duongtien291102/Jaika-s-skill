@@ -2,22 +2,17 @@
 
 from __future__ import annotations
 
-import shlex
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 from .policy import (
     ActiveScope,
     NegativeSpacePolicy,
-    check_command,
     check_path_access,
     load_active_scope,
     load_policy,
     truncate_for_context,
 )
-from .verifier import run_verification
 
 EXCLUDED_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules"}
 
@@ -33,40 +28,21 @@ class CodingSandbox:
         return load_active_scope(self.workspace_root)
 
     def list_files(self, subdir: str = ".") -> str:
-        decision, reason = check_path_access(subdir, self.workspace_root, self.policy, mode="read")
-        if decision == "deny":
-            return f"DENIED: {reason}"
-        target = (self.workspace_root / subdir).resolve()
-        if not target.is_dir():
-            return f"ERROR: Directory not found: {subdir}"
-        entries: list[str] = []
-        for item in sorted(target.rglob("*")):
-            if any(part in EXCLUDED_DIRS for part in item.relative_to(self.workspace_root).parts):
-                continue
-            if item.is_file():
-                entries.append(item.relative_to(self.workspace_root).as_posix())
-        return truncate_for_context("\n".join(entries) or "(empty)", self.policy.budget.max_tool_output_chars)
+        return "DENIED: CONTEXT_EXPANSION_DENIED"
 
     def read_file(self, path: str, start_line: int = 1, end_line: int | None = None) -> str:
-        decision, reason = check_path_access(path, self.workspace_root, self.policy, mode="read")
+        decision, _ = check_path_access(path, self.workspace_root, self.policy, mode="read")
         if decision == "deny":
-            return f"DENIED: {reason}"
-        from .integrity import is_private_path
-        raw = self.workspace_root / path
-        target = raw.resolve()
-        if ((not target.is_relative_to(self.workspace_root)) or is_private_path(Path(path))
-                or raw.is_symlink() or any(parent.is_symlink() or getattr(parent, "is_junction", lambda: False)()
-                                          for parent in raw.parents if parent != self.workspace_root)):
             return "DENIED: CONTEXT_EXPANSION_DENIED"
-        if not target.is_file():
-            return f"ERROR: File not found: {path}"
-        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
-        s = max(1, int(start_line))
-        # Default cap of 200 lines prevents dumping giant files into LLM context.
-        e = min(len(lines), int(end_line) if end_line is not None else s + 199)
-        sliced = [f"{idx}: {lines[idx - 1]}" for idx in range(s, e + 1)]
-        header = f"FILE {path} (lines {s}-{e} of {len(lines)})"
-        return truncate_for_context("\n".join([header] + sliced), self.policy.budget.max_tool_output_chars)
+        try:
+            from rattel_verify.security import read_approved_ai_source
+            lines = read_approved_ai_source(self.workspace_root, path).splitlines()
+        except (ValueError, ImportError, TypeError, RecursionError):
+            return "DENIED: CONTEXT_EXPANSION_DENIED"
+        start = max(1, int(start_line))
+        end = min(len(lines), int(end_line) if end_line is not None else start + 199, start + 199)
+        sliced = [f"{idx}: {lines[idx - 1]}" for idx in range(start, end + 1)]
+        return truncate_for_context("\n".join(sliced), self.policy.budget.max_tool_output_chars)
 
     def write_file(self, path: str, content: str) -> str:
         raw_target = self.workspace_root / path
@@ -97,7 +73,11 @@ class CodingSandbox:
         target = (self.workspace_root / path).resolve()
         if not target.is_file():
             return f"ERROR: File not found: {path}"
-        content = target.read_text(encoding="utf-8")
+        try:
+            from rattel_verify.security import read_approved_ai_source
+            content = read_approved_ai_source(self.workspace_root, path)
+        except (ValueError, ImportError, TypeError, RecursionError):
+            return "DENIED: CONTEXT_EXPANSION_DENIED"
         count = content.count(old_text)
         if count == 0:
             return f"ERROR: Target text not found in {path}; read the relevant slice before retrying."
@@ -108,30 +88,10 @@ class CodingSandbox:
         return f"OK: Replaced 1 block in {path}"
 
     def run_sandbox_command(self, command_line: str) -> str:
-        decision, reason = check_command(command_line, self.workspace_root, self.policy)
-        if decision != "allow":
-            return f"DENIED: {reason}"
-        parts = shlex.split(command_line, posix=True)
-        if parts and parts[0] in ("python", "python3"):
-            parts[0] = sys.executable
-        try:
-            proc = subprocess.run(
-                parts,
-                cwd=str(self.workspace_root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
-            combined = f"EXIT={proc.returncode}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}".strip()
-            return truncate_for_context(combined, self.policy.budget.max_tool_output_chars)
-        except Exception as exc:
-            return f"ERROR: Command execution failed: {exc}"
+        return "BLOCKED: PROJECT_OS_ISOLATION_UNAVAILABLE"
 
     def verify_workspace(self, run_tests: bool = True) -> str:
-        report = run_verification(self.workspace_root, run_tests=run_tests)
-        return report.compact_summary()
+        return "DENIED: CONTEXT_EXPANSION_DENIED"
 
     def tool_schemas(self) -> list[dict[str, Any]]:
         """Tool schemas with explicit Negative-Space 'Do NOT use when...' descriptions."""
