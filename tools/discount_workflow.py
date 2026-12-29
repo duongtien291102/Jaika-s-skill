@@ -1,6 +1,7 @@
 """Eight observable steps for the bundled discount workspace."""
 
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,15 @@ from ns_harness.task_runner import call_rattel_contract_verify, run_task
 from rattel_verify.history import save_pricing_diff
 
 
+def _require_ai_prompt(prompt):
+    from rattel_verify.security import approve_ai_context
+    approve_ai_context(prompt)
+    if hashlib.sha256(prompt.encode("utf-8")).hexdigest() not in os.getenv("RATTEL_APPROVED_AI_CONTEXTS", "").split(","):
+        raise ValueError("CONTEXT_EXPANSION_DENIED")
+
+
 def gemini_response(prompt, workspace=None, *, model="", api_key="", record_model=None):
+    _require_ai_prompt(prompt)
     del workspace
     from ns_harness.backends import GeminiRESTBackend
 
@@ -44,6 +53,7 @@ def gemini_response(prompt, workspace=None, *, model="", api_key="", record_mode
 
 
 def codex_response(prompt, workspace=None, *, model="", api_key="", record_model=None):
+    _require_ai_prompt(prompt)
     cli = shutil.which("codex.exe") or shutil.which("codex")
     if not cli:
         raise RuntimeError("Cần cài Codex CLI và chạy codex login.")

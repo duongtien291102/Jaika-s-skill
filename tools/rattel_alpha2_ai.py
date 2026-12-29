@@ -10,7 +10,7 @@ import time
 from rattel_verify.alpha.business_spec import plan
 from rattel_verify.alpha.proposals import validate_draft
 from rattel_verify.alpha.schema import canonical, digest, need, record
-from rattel_verify.security import mask_secrets
+from rattel_verify.security import approve_ai_context
 
 MODEL = "gemini-2.5-flash-lite"
 SYSTEM = "Draft synthetic test ideas as JSON. Never return approval, provenance, tools, or executable code."
@@ -52,7 +52,10 @@ def propose(context, *, mode, budget=Budget(), retrieve=None, provider="gemini")
          and isinstance(context["actions"], dict), "Invalid synthetic context")
     budget.check()
     context_text = canonical(context).decode()
-    need(len(context_text.encode()) <= 12000 and mask_secrets(context_text) == context_text, "Unsafe context")
+    need(len(context_text.encode()) <= 12000, "Unsafe context")
+    approve_ai_context(context_text)
+    approvals = os.getenv("RATTEL_APPROVED_AI_CONTEXTS", "").split(",")
+    need(digest(context) in approvals, "CONTEXT_EXPANSION_DENIED")
     if provider != "gemini":
         raise RuntimeError("BLOCKED · selected provider has no bounded Alpha 2 transport")
     if retrieve is None:

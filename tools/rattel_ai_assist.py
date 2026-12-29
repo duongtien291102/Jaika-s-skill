@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import os
 import tempfile
 import threading
 import time
@@ -14,7 +16,7 @@ from typing import Any, Callable
 
 from discount_workflow import codex_response, gemini_response
 from rattel_verify.project_runner import inventory_project
-from rattel_verify.security import mask_secrets
+from rattel_verify.security import approve_ai_context, mask_secrets
 from rattel_verify.stack_detector import detect_stack, detect_test_file_patterns, pick_test_file_path
 
 TRIVIAL_TEST_RE = re.compile(
@@ -29,6 +31,9 @@ TRIVIAL_TEST_RE = re.compile(
 
 
 def _call_ai(prompt: str, *, provider: str = "gemini", model: str = "", api_key: str = "") -> str:
+    approve_ai_context(prompt)
+    if hashlib.sha256(prompt.encode("utf-8")).hexdigest() not in os.getenv("RATTEL_APPROVED_AI_CONTEXTS", "").split(","):
+        raise ValueError("CONTEXT_EXPANSION_DENIED")
     if provider == "gemini":
         return gemini_response(prompt, model=model, api_key=api_key)
     return codex_response(prompt, model=model, api_key=api_key)

@@ -16,6 +16,12 @@ CONTEXT = {"mode": "synthetic", "rule": "sample.inc", "statement": "Synthetic in
 
 
 class Alpha2AI(unittest.TestCase):
+    def setUp(self):
+        policy = patch.dict("os.environ", {"RATTEL_PRIVACY_MODE": "AI_ASSISTED",
+                                          "RATTEL_APPROVED_AI_CONTEXTS": digest(CONTEXT)})
+        policy.start()
+        self.addCleanup(policy.stop)
+
     def test_assisted_hybrid_and_reviewed_offline_compilation(self):
         for mode in ("ai-assisted", "hybrid"):
             with self.subTest(mode=mode):
