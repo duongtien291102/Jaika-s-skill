@@ -1,0 +1,226 @@
+{
+  "rattel": {
+    "tests": 168,
+    "exit_code": 1,
+    "elapsed_seconds": 45.061,
+    "peak_sampled_rss_bytes": 155865088,
+    "skipped": 0,
+    "failures": [
+      {
+        "status": "ERROR",
+        "test": "test_fuzz_catches_zero_division_bug (test_fuzzer.TestRattelFuzzer.test_fuzz_catches_zero_division_bug)"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_fuzz_passes_safe_pure_function (test_fuzzer.TestRattelFuzzer.test_fuzz_passes_safe_pure_function)"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_fuzz_respects_contract_precondition_and_catches_broken_postcondition (test_fuzzer.TestRattelFuzzer.test_fuzz_respects_contract_precondition_and_c"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_empty_fuzz_and_pbt (test_internal_audit_regression.InternalAuditRegression.test_empty_fuzz_and_pbt)"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_js_fuzzer_skips_unsafe_imports_and_fuzzes_pure_ts (test_js_fuzzer.TestJsFuzzerAndNodeCoverage.test_js_fuzzer_skips_unsafe_imports_and_fuzzes_pure"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_hypothesis_detects_property_violation (test_pbt_runner.TestHypothesisPBTRunner.test_hypothesis_detects_property_violation)"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_hypothesis_finds_division_by_zero_counterexample (test_pbt_runner.TestHypothesisPBTRunner.test_hypothesis_finds_division_by_zero_counterexample)"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_hypothesis_passes_safe_function (test_pbt_runner.TestHypothesisPBTRunner.test_hypothesis_passes_safe_function)"
+      },
+      {
+        "status": "ERROR",
+        "test": "test_exception_and_unsupported (test_verification_evidence.ProofEvidenceTests.test_exception_and_unsupported)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_required_child_failure_and_resource_status (test_alpha1_core.AlphaExecution.test_required_child_failure_and_resource_status) (cap='unittest')"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_required_child_failure_and_resource_status (test_alpha1_core.AlphaExecution.test_required_child_failure_and_resource_status) (cap='fuzz')"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_untrusted_and_stream_cancel (test_alpha1_core.AlphaExecution.test_untrusted_and_stream_cancel)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_authority_and_discovery (test_alpha2_core.BusinessEngine.test_authority_and_discovery)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_generated_mutant_and_cross_run_parity (test_alpha2_core.BusinessEngine.test_generated_mutant_and_cross_run_parity)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_real_business_child_failure_and_timeout (test_alpha2_core.BusinessEngine.test_real_business_child_failure_and_timeout) (status='RESOURCE_LIMIT')"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_real_business_child_failure_and_timeout (test_alpha2_core.BusinessEngine.test_real_business_child_failure_and_timeout) (status='TIMEOUT')"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_stream_cancellation_of_business_child (test_alpha2_core.BusinessEngine.test_stream_cancellation_of_business_child)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_unmet_guard_and_oracle_controls (test_alpha2_core.BusinessEngine.test_unmet_guard_and_oracle_controls)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_separate_status_and_manifest (test_candidate.CandidateTests.test_separate_status_and_manifest)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_inspect_project_with_run_fuzz_and_api_endpoint (test_fuzzer.TestRattelFuzzer.test_inspect_project_with_run_fuzz_and_api_endpoint)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_trust_and_async_contract_with_real_test (test_internal_audit_regression.InternalAuditRegression.test_trust_and_async_contract_with_real_test)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_import_error (test_internal_p0.InternalP0.test_import_error)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_project_timeout (test_internal_p0.InternalP0.test_project_timeout)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_runner_timeout (test_internal_p0.InternalP0.test_runner_timeout)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_unchecked_spec_cannot_pass_with_green_tests (test_internal_spec_gate.SpecGateRegression.test_unchecked_spec_cannot_pass_with_green_tests)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_inspect_project_reports_strong_pass_when_all_layers_run (test_proof_integrity.TestProofIntegrityAndAntiTrivialPass.test_inspect_project_reports_s"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_project_inspect_discovers_node_and_excludes_sensitive (test_rattel_be_extended.TestHarvestedRattelFeatures.test_project_inspect_discovers_node_an"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_python_unittest_discover_without_tests_init_py (test_rattel_be_extended.TestHarvestedRattelFeatures.test_python_unittest_discover_without_tests_i"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_stream_cancel_mid_run (test_rattel_sse.TestRattleSSEAndCancel.test_stream_cancel_mid_run)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_stream_project_inspect_emits_started_log_done (test_rattel_sse.TestRattleSSEAndCancel.test_stream_project_inspect_emits_started_log_done)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_stream_watchdog_timeout_kills_process (test_rattel_sse.TestRattleSSEAndCancel.test_stream_watchdog_timeout_kills_process)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_replay_scope_mutation_mismatch (test_verification_evidence.ProofEvidenceTests.test_replay_scope_mutation_mismatch)"
+      }
+    ],
+    "privacy_tests": []
+  },
+  "haness": {
+    "tests": 59,
+    "exit_code": 1,
+    "elapsed_seconds": 6.859,
+    "peak_sampled_rss_bytes": 88158208,
+    "skipped": 0,
+    "failures": [
+      {
+        "status": "FAIL",
+        "test": "test_init_spec_list_and_run_task_jsonl (test_cli.TestHarnessCLI.test_init_spec_list_and_run_task_jsonl)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_run_task_on_event_callback_order (test_cli.TestHarnessCLI.test_run_task_on_event_callback_order)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_dual_model_carbon_escalation_after_two_failures (test_router_and_server.TestRouterAndServer.test_dual_model_carbon_escalation_after_two_failures)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_dual_model_normal_fix (test_router_and_server.TestRouterAndServer.test_dual_model_normal_fix)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_http_api_endpoints (test_router_and_server.TestRouterAndServer.test_http_api_endpoints)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_run_task_calls_rattel_with_bearer (test_run_task.TestRunTaskAndToken.test_run_task_calls_rattel_with_bearer)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_run_task_demo_flow_and_concurrent_409 (test_run_task.TestRunTaskAndToken.test_run_task_demo_flow_and_concurrent_409)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_run_task_live_llm_respects_spec_locked_scope (test_run_task.TestRunTaskAndToken.test_run_task_live_llm_respects_spec_locked_scope)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_blocks_env_and_dangerous_command (test_sandbox.TestCodingSandbox.test_blocks_env_and_dangerous_command)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_overlap_still_blocked_by_sandbox (test_sandbox.TestCodingSandbox.test_overlap_still_blocked_by_sandbox)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_spec_lock_blocks_test_files_and_forbidden_files (test_sandbox.TestCodingSandbox.test_spec_lock_blocks_test_files_and_forbidden_files)"
+      },
+      {
+        "status": "FAIL",
+        "test": "test_write_read_slice_and_surgical_replace (test_sandbox.TestCodingSandbox.test_write_read_slice_and_surgical_replace)"
+      }
+    ],
+    "privacy_tests": []
+  },
+  "desktop": {
+    "tests": 3,
+    "exit_code": 1,
+    "elapsed_seconds": 0.864,
+    "peak_sampled_rss_bytes": 62500864,
+    "skipped": 0,
+    "failures": [
+      {
+        "status": "ERROR",
+        "test": "test_copy (test_rc_boost.Booster.test_copy)"
+      }
+    ],
+    "privacy_tests": []
+  },
+  "workspace_ai": {
+    "tests": 5,
+    "exit_code": 1,
+    "elapsed_seconds": 0.645,
+    "peak_sampled_rss_bytes": 51154944,
+    "skipped": 0,
+    "failures": [
+      {
+        "status": "FAIL",
+        "test": "test_reviewed_generated_unit_runs_as_observation (test_alpha2_ai.Alpha2AI.test_reviewed_generated_unit_runs_as_observation)"
+      }
+    ],
+    "privacy_tests": []
+  }
+}

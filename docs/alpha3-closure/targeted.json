@@ -1,0 +1,26 @@
+{
+  "public_or_targeted_test_methods_passed": 15,
+  "tests": [
+    "test_PRIV_01_04_sensitive_path_rejected_before_open (test_alpha3_privacy.PublicPrivacy.test_PRIV_01_04_sensitive_path_rejected_before_open)",
+    "test_PRIV_05_07_endpoint_policy (test_alpha3_privacy.PublicPrivacy.test_PRIV_05_07_endpoint_policy)",
+    "test_PRIV_06_redirect_not_followed (test_alpha3_privacy.PublicPrivacy.test_PRIV_06_redirect_not_followed)",
+    "test_PRIV_08_09_path_and_symlink (test_alpha3_privacy.PublicPrivacy.test_PRIV_08_09_path_and_symlink)",
+    "test_PRIV_10_12_13_18_history_and_evidence_minimization (test_alpha3_privacy.PublicPrivacy.test_PRIV_10_12_13_18_history_and_evidence_minimization)",
+    "test_PRIV_11_20_response_privacy_fail_closed (test_alpha3_privacy.PublicPrivacy.test_PRIV_11_20_response_privacy_fail_closed)",
+    "test_PRIV_14_15_16_17_AI_gate (test_alpha3_privacy.PublicPrivacy.test_PRIV_14_15_16_17_AI_gate)",
+    "test_PRIV_19_timeout_and_cancel_remove_private_temp (test_alpha3_privacy.PublicPrivacy.test_PRIV_19_timeout_and_cancel_remove_private_temp)",
+    "test_owned_sqlite_projection_only (test_alpha3_privacy.PublicPrivacy.test_owned_sqlite_projection_only)",
+    "test_approved_file_context_detects_content_and_blocks_expansion (test_alpha3_privacy_closure.TargetedClosure.test_approved_file_context_detects_content_and_blocks_expansion)",
+    "test_arbitrary_callable_blocked_before_worker_creation_and_no_fallback (test_alpha3_privacy_closure.TargetedClosure.test_arbitrary_callable_blocked_before_worker_creation_and_no_fallback)",
+    "test_governor_uses_bounded_in_memory_protocol_not_spool (test_alpha3_privacy_closure.TargetedClosure.test_governor_uses_bounded_in_memory_protocol_not_spool)",
+    "test_legacy_plan_blocked_before_process_creation (test_alpha3_privacy_closure.TargetedClosure.test_legacy_plan_blocked_before_process_creation)",
+    "test_positive_detector_then_history_and_replay_privacy (test_alpha3_privacy_closure.TargetedClosure.test_positive_detector_then_history_and_replay_privacy)",
+    "test_windows_junction_refused_and_worker_has_no_raw_spool (test_alpha3_privacy_closure.TargetedClosure.test_windows_junction_refused_and_worker_has_no_raw_spool)"
+  ],
+  "haness_tool_boundary": {
+    "approved_file_visible": true,
+    "unapproved_reads_denied": 3,
+    "positive_consumer_control": true,
+    "privacy_violating_report_rejected": true
+  }
+}

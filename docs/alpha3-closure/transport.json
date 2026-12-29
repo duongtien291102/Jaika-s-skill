@@ -1,0 +1,44 @@
+{
+  "integration_failure": {
+    "gate": "FAIL",
+    "context_fingerprint": "e68030b320889517ad6a1fcef169b5bf7a112f2bdbdfffe271d7d7c9317b05ff",
+    "execution": "COMPLETE",
+    "reason": null,
+    "verdict": "VIOLATED",
+    "transport": [
+      "CLI",
+      "HTTP",
+      "SSE"
+    ],
+    "haness_accepted": false,
+    "raw_canary_emitted": false
+  },
+  "arbitrary_execution": {
+    "gate": "INCOMPLETE",
+    "context_fingerprint": "cee19bb3a68b206e9ccffda4284b605815a230511d20fc59c795c866ad7d9600",
+    "execution": "BLOCKED",
+    "reason": "PROJECT_OS_ISOLATION_UNAVAILABLE",
+    "verdict": "UNVERIFIED",
+    "transport": [
+      "CLI",
+      "HTTP",
+      "SSE"
+    ],
+    "haness_accepted": false,
+    "raw_canary_emitted": false
+  },
+  "private_projection": {
+    "gate": "INCOMPLETE",
+    "context_fingerprint": "779f262200163592aea502e5f0e11ac24dba2e252234fea9107bf06d0f65498b",
+    "execution": "BLOCKED",
+    "reason": "RESPONSE_DISCLOSURE",
+    "verdict": "UNVERIFIED",
+    "transport": [
+      "CLI",
+      "HTTP",
+      "SSE"
+    ],
+    "haness_accepted": false,
+    "raw_canary_emitted": false
+  }
+}

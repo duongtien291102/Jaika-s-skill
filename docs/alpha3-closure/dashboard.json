@@ -1,0 +1,16 @@
+{
+  "rattel_fe": {
+    "positive_control": true,
+    "non_loopback_calls": 0,
+    "redirect": "error",
+    "browser_cache": "no-store",
+    "scope": "JavaScript boundary exercised with mock fetch; no browser session"
+  },
+  "haness_fe": {
+    "positive_control": true,
+    "non_loopback_calls": 0,
+    "redirect": "error",
+    "browser_cache": "no-store",
+    "scope": "JavaScript boundary exercised with mock fetch; no browser session"
+  }
+}

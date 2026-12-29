@@ -1,0 +1,1960 @@
+{
+  "callable": {
+    "schema_version": 2,
+    "run_id": "a7f04c7524904fb595480b80ba5e67a4",
+    "context_fingerprint": "950ab9799ef8576e0684222cc4370ef5b2df2fc769e36bea8ee08a753872bb96",
+    "input_sha256": {
+      "inventory-available.source.json": "81a7d71b96cf7d971ca130480fb0e27f92d159864c81c0aa07544a5e420e00ba",
+      "inventory-available.sts.json": "90b3f591c565f96d201beec5ee8fd920732585bb53e8955077dc027cce66ce13",
+      "inventory-cancel-once.source.json": "821f05443a52ef536e3dad0dd4341eb90dd25dff029cc2e28bcf9ab315cbf9a0",
+      "inventory-cancel-once.sts.json": "d86a69ebc3cd20a33f40a42f417c65ac687f9c5f25c3733d47a832cd03b58ce2",
+      "inventory-nonnegative.source.json": "7bdefd9fd7b4e75b4b356340c41f37c94919bfce1c0b73f58c80a751b77142d8",
+      "inventory-nonnegative.sts.json": "3ced21dac2665ad445880b58d6a12acadcd44b8d1f8fbf6e1f6bb38e0523af50",
+      "inventory-reject-no_effect.source.json": "4581c2c86b941526fb716da3e7f0b1ad74a4de59b8b98f13aa4084c855259093",
+      "inventory-reject-no_effect.sts.json": "890ce36c0bc7bd854a052186724242144a4de959a80a0ae345dde66affa83237",
+      "inventory-reserve-idempotency.source.json": "2d4e694473cf3a89150e63ffbd478bc2afd12c2bf15c1938af3082510a1abc7f",
+      "inventory-reserve-idempotency.sts.json": "02c2a6a1f5c1fdbe2d43100dad2287a206260e031faba0792c67cc4326f9f5f5",
+      "inventory.py": "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01",
+      "registry.json": "ec8a11402b9776a4b842ac7d08da314809cee14a7339b252b6263e7e0868ef82"
+    },
+    "environment": {
+      "python": "3.13.14",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "executable_sha256": "b70275ad94210fce7548761143be5e177769721045e287bb6c80aac3f928c65b",
+      "deps": {
+        "z3-solver": "5.5.0.0",
+        "hypothesis": "6.179.0",
+        "psutil": "7.2.2"
+      },
+      "privacy_mode": "LOCAL_PRIVATE",
+      "business_policy": {
+        "inventory-available": true,
+        "inventory-cancel-once": true,
+        "inventory-nonnegative": true,
+        "inventory-reject-no_effect": true,
+        "inventory-reserve-idempotency": true
+      },
+      "project_trusted": true
+    },
+    "rows": [
+      {
+        "schema_version": 2,
+        "run_id": "a7f04c7524904fb595480b80ba5e67a4",
+        "obligation_id": "inventory-available",
+        "context_fingerprint": "950ab9799ef8576e0684222cc4370ef5b2df2fc769e36bea8ee08a753872bb96",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.available",
+        "rule_version": 1,
+        "capability": "pbt",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "6dec398345243df8c681e532b46372ed63951194f0293b990707f4368e1c850d",
+        "spec_sha256": "81a7d71b96cf7d971ca130480fb0e27f92d159864c81c0aa07544a5e420e00ba",
+        "oracle_sha256": "90b3f591c565f96d201beec5ee8fd920732585bb53e8955077dc027cce66ce13",
+        "fixture_sha256": "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "244fd64a422f574e8312e0d33e4ce37dfdcca6d581d092f3aa991adccd726288",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 27,
+            "distinct_cases": 6,
+            "generated_cases": 6,
+            "assertions": {
+              "inventory-assertion": 9
+            },
+            "quality_controls": 1
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 777,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1429122048,
+          "peak_job_committed_bytes": 57716736,
+          "peak_sampled_rss_bytes": 102023168,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "ae9e39d1614d3fa824b5c787e47c966703cc7bbe811a7038e87d9cc7130b50f6"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "a7f04c7524904fb595480b80ba5e67a4",
+        "obligation_id": "inventory-cancel-once",
+        "context_fingerprint": "950ab9799ef8576e0684222cc4370ef5b2df2fc769e36bea8ee08a753872bb96",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.cancel.once",
+        "rule_version": 1,
+        "capability": "stateful",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "8f1debee19461d6d291ea7d7580c3e95d9e3eba5afe3cc429cb98d799d30c8d5",
+        "spec_sha256": "821f05443a52ef536e3dad0dd4341eb90dd25dff029cc2e28bcf9ab315cbf9a0",
+        "oracle_sha256": "d86a69ebc3cd20a33f40a42f417c65ac687f9c5f25c3733d47a832cd03b58ce2",
+        "fixture_sha256": "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "244fd64a422f574e8312e0d33e4ce37dfdcca6d581d092f3aa991adccd726288",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 50,
+            "distinct_cases": 6,
+            "generated_cases": 6,
+            "assertions": {
+              "inventory-assertion": 218
+            },
+            "quality_controls": 1
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 713,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1429122048,
+          "peak_job_committed_bytes": 57712640,
+          "peak_sampled_rss_bytes": 102133760,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "3db567e9d29b1f9788c1b50d71caf95d12739f4c84984a872a68e8db698364ac"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "a7f04c7524904fb595480b80ba5e67a4",
+        "obligation_id": "inventory-nonnegative",
+        "context_fingerprint": "950ab9799ef8576e0684222cc4370ef5b2df2fc769e36bea8ee08a753872bb96",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.nonnegative",
+        "rule_version": 1,
+        "capability": "pbt",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "c8563b14b65f1bb58ffdd969f539a038138afe65ee91e4b0bae74f931d069c15",
+        "spec_sha256": "7bdefd9fd7b4e75b4b356340c41f37c94919bfce1c0b73f58c80a751b77142d8",
+        "oracle_sha256": "3ced21dac2665ad445880b58d6a12acadcd44b8d1f8fbf6e1f6bb38e0523af50",
+        "fixture_sha256": "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "244fd64a422f574e8312e0d33e4ce37dfdcca6d581d092f3aa991adccd726288",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 27,
+            "distinct_cases": 6,
+            "generated_cases": 6,
+            "assertions": {
+              "inventory-assertion": 27
+            },
+            "quality_controls": 1
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 626,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1429122048,
+          "peak_job_committed_bytes": 57126912,
+          "peak_sampled_rss_bytes": 101867520,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "aeca78d439d3c698c16180f822e9e16e6bde29fb0cceba954aee7d15509157f9"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "a7f04c7524904fb595480b80ba5e67a4",
+        "obligation_id": "inventory-reject-no_effect",
+        "context_fingerprint": "950ab9799ef8576e0684222cc4370ef5b2df2fc769e36bea8ee08a753872bb96",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reject.no_effect",
+        "rule_version": 1,
+        "capability": "pbt",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "39778c0973bfe3dbf70b563dc4e558a8301b352a40d7fdd4e7065194a6ab05c9",
+        "spec_sha256": "4581c2c86b941526fb716da3e7f0b1ad74a4de59b8b98f13aa4084c855259093",
+        "oracle_sha256": "890ce36c0bc7bd854a052186724242144a4de959a80a0ae345dde66affa83237",
+        "fixture_sha256": "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "244fd64a422f574e8312e0d33e4ce37dfdcca6d581d092f3aa991adccd726288",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 27,
+            "distinct_cases": 6,
+            "generated_cases": 6,
+            "assertions": {
+              "inventory-assertion": 9
+            },
+            "quality_controls": 1
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 809,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1429122048,
+          "peak_job_committed_bytes": 57151488,
+          "peak_sampled_rss_bytes": 101564416,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "f7e2fae87c9d97eb607dab1785f6e5966049d6f1d4201f236ec132aa9368df6d"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "a7f04c7524904fb595480b80ba5e67a4",
+        "obligation_id": "inventory-reserve-idempotency",
+        "context_fingerprint": "950ab9799ef8576e0684222cc4370ef5b2df2fc769e36bea8ee08a753872bb96",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reserve.idempotency",
+        "rule_version": 1,
+        "capability": "stateful",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "a33e18f34eb0f43c2e9ea823739dd7fcdddefebf6b72a39b806e07776c92ecdd",
+        "spec_sha256": "2d4e694473cf3a89150e63ffbd478bc2afd12c2bf15c1938af3082510a1abc7f",
+        "oracle_sha256": "02c2a6a1f5c1fdbe2d43100dad2287a206260e031faba0792c67cc4326f9f5f5",
+        "fixture_sha256": "fd0e59eec0a0816245b8c3a48682750c55ffc62137a764dda738d91416857a01",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "244fd64a422f574e8312e0d33e4ce37dfdcca6d581d092f3aa991adccd726288",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: state_and_result",
+          "counts": {
+            "attempts": 50,
+            "distinct_cases": 28,
+            "generated_cases": 28,
+            "assertions": {
+              "inventory-assertion": 98
+            },
+            "quality_controls": 1
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 846,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1429122048,
+          "peak_job_committed_bytes": 58302464,
+          "peak_sampled_rss_bytes": 103063552,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "artifact_sha256": "008c8b11729a4291dc72b422a25e6825dabe2a062b0573b41f7624be0dd6edb1"
+      }
+    ],
+    "gate": "PASS",
+    "seed": 42,
+    "stale": false,
+    "memory_budget_bytes": 1429122048,
+    "elapsed_ms": 4024
+  },
+  "correct": {
+    "schema_version": 2,
+    "run_id": "f0174ccdd0654b08a89a855879358b4f",
+    "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+    "input_sha256": {
+      "fixture.json": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+      "inventory-available.source.json": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+      "inventory-available.sts.json": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+      "inventory-cancel-once.source.json": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+      "inventory-cancel-once.sts.json": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+      "inventory-nonnegative.source.json": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+      "inventory-nonnegative.sts.json": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+      "inventory-reject-no_effect.source.json": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+      "inventory-reject-no_effect.sts.json": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+      "inventory-reserve-idempotency.source.json": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+      "inventory-reserve-idempotency.sts.json": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+      "registry.json": "3fb749dd97465a6746d65a713bbe66738f0309731c701c31d60618fc48637d7c"
+    },
+    "environment": {
+      "python": "3.13.14",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "executable_sha256": "b70275ad94210fce7548761143be5e177769721045e287bb6c80aac3f928c65b",
+      "deps": {
+        "z3-solver": "5.5.0.0",
+        "hypothesis": "6.179.0",
+        "psutil": "7.2.2"
+      },
+      "privacy_mode": "SYNTHETIC_TEST",
+      "business_policy": {
+        "inventory-available-data_integrity": true,
+        "inventory-available-http": true,
+        "inventory-cancel-once-data_integrity": true,
+        "inventory-cancel-once-http": true,
+        "inventory-nonnegative-data_integrity": true,
+        "inventory-nonnegative-http": true,
+        "inventory-reject-no_effect-data_integrity": true,
+        "inventory-reject-no_effect-http": true,
+        "inventory-reserve-idempotency-data_integrity": true,
+        "inventory-reserve-idempotency-http": true
+      },
+      "project_trusted": true
+    },
+    "rows": [
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-available-data_integrity",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.available",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "437a5e114252677bbe3a6eb0314beeb52c941c0f4817f1a8a7825c93fb47406d",
+        "spec_sha256": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+        "oracle_sha256": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 841,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35045376,
+          "peak_sampled_rss_bytes": 61579264,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "b1f60baf0c3208a0be47a36f03a80f101940cc29a68e6b5d9fc9e1bd90a575ba"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-available-http",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.available",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "437a5e114252677bbe3a6eb0314beeb52c941c0f4817f1a8a7825c93fb47406d",
+        "spec_sha256": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+        "oracle_sha256": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 913,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35213312,
+          "peak_sampled_rss_bytes": 61018112,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "c4fa78861e9f272d64a48c5ad3449cadf02d94472f8c0f6c588551c525ad4893"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-cancel-once-data_integrity",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.cancel.once",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "082110c33e155a859b000eda7532b967158c106de44c5468b51d7b027ae8bd88",
+        "spec_sha256": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+        "oracle_sha256": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 1,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 2
+            },
+            "quality_controls": 1,
+            "http_requests": 6
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 682,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35520512,
+          "peak_sampled_rss_bytes": 61726720,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "c9f0413308088948df071b316832777bd1b8ea579518ac1bfde26d7c1dbe757a"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-cancel-once-http",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.cancel.once",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "082110c33e155a859b000eda7532b967158c106de44c5468b51d7b027ae8bd88",
+        "spec_sha256": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+        "oracle_sha256": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 1,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 2
+            },
+            "quality_controls": 1,
+            "http_requests": 6
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 625,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35241984,
+          "peak_sampled_rss_bytes": 60813312,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "638b2a75c7fb085be4d3ddb68b51f89402108b3ff40125d05e90f9778dd0e285"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-nonnegative-data_integrity",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.nonnegative",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "0a5a0bc8e92797dcbbcddefafc0d72f1b36e2a50e518e09612f32b491d2e255e",
+        "spec_sha256": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+        "oracle_sha256": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 3
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 683,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35119104,
+          "peak_sampled_rss_bytes": 61714432,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "cfa4ccc7230923a6e79e423db45f6d9c46c870d812497ff6e670f49bdd94a4f6"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-nonnegative-http",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.nonnegative",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "0a5a0bc8e92797dcbbcddefafc0d72f1b36e2a50e518e09612f32b491d2e255e",
+        "spec_sha256": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+        "oracle_sha256": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 3
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 775,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 34942976,
+          "peak_sampled_rss_bytes": 60796928,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "5e84d11a20f684e528acdf3fe1bcb7c1495730d496fdc97d72454d5e9c97adfe"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-reject-no_effect-data_integrity",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reject.no_effect",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "c7992a76121748c68366eb110ac67cfe7065699ba16dc1aa1d9e3dc4f75def0a",
+        "spec_sha256": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+        "oracle_sha256": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 775,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35106816,
+          "peak_sampled_rss_bytes": 61739008,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "b88c480e5956a4c7db9ab9cced591ee297c9de315d9834b0e2a3de92e8013588"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-reject-no_effect-http",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reject.no_effect",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "c7992a76121748c68366eb110ac67cfe7065699ba16dc1aa1d9e3dc4f75def0a",
+        "spec_sha256": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+        "oracle_sha256": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 715,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35065856,
+          "peak_sampled_rss_bytes": 60776448,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "5497aed537f807419af350b78ba91e80e02ee855b94f7c1c6d188ccc501f1d87"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-reserve-idempotency-data_integrity",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reserve.idempotency",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "367434796689d50de8a1945c6ae0b3cf859599750b02b7422e0c7ae6259bfabf",
+        "spec_sha256": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+        "oracle_sha256": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: state_and_result",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 1,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 6
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 649,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 35381248,
+          "peak_sampled_rss_bytes": 61677568,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "31757ae1ce6cd7e0e6524008f90ab398baec0344b8af012a054a56f8f9f62c90"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "f0174ccdd0654b08a89a855879358b4f",
+        "obligation_id": "inventory-reserve-idempotency-http",
+        "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reserve.idempotency",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "367434796689d50de8a1945c6ae0b3cf859599750b02b7422e0c7ae6259bfabf",
+        "spec_sha256": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+        "oracle_sha256": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+        "fixture_sha256": "51d98bb8f2de24f8b928a5536a007483dac8a446ec2a46b64610ba609ba324c6",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: state_and_result",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 1,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 6
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 1254,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1471137792,
+          "peak_job_committed_bytes": 34893824,
+          "peak_sampled_rss_bytes": 60817408,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "b86c7e58eaf1cc5f8346a1eb232624624dd83132d6dc835e4fab5f1fe47f74e8"
+      }
+    ],
+    "gate": "PASS",
+    "seed": 42,
+    "stale": false,
+    "memory_budget_bytes": 1471137792,
+    "elapsed_ms": 8069
+  },
+  "defective": {
+    "schema_version": 2,
+    "run_id": "1776132e48454e348a8d67f26efba951",
+    "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+    "input_sha256": {
+      "fixture.json": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+      "inventory-available.source.json": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+      "inventory-available.sts.json": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+      "inventory-cancel-once.source.json": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+      "inventory-cancel-once.sts.json": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+      "inventory-nonnegative.source.json": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+      "inventory-nonnegative.sts.json": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+      "inventory-reject-no_effect.source.json": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+      "inventory-reject-no_effect.sts.json": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+      "inventory-reserve-idempotency.source.json": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+      "inventory-reserve-idempotency.sts.json": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+      "registry.json": "3fb749dd97465a6746d65a713bbe66738f0309731c701c31d60618fc48637d7c"
+    },
+    "environment": {
+      "python": "3.13.14",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "executable_sha256": "b70275ad94210fce7548761143be5e177769721045e287bb6c80aac3f928c65b",
+      "deps": {
+        "z3-solver": "5.5.0.0",
+        "hypothesis": "6.179.0",
+        "psutil": "7.2.2"
+      },
+      "privacy_mode": "SYNTHETIC_TEST",
+      "business_policy": {
+        "inventory-available-data_integrity": true,
+        "inventory-available-http": true,
+        "inventory-cancel-once-data_integrity": true,
+        "inventory-cancel-once-http": true,
+        "inventory-nonnegative-data_integrity": true,
+        "inventory-nonnegative-http": true,
+        "inventory-reject-no_effect-data_integrity": true,
+        "inventory-reject-no_effect-http": true,
+        "inventory-reserve-idempotency-data_integrity": true,
+        "inventory-reserve-idempotency-http": true
+      },
+      "project_trusted": true
+    },
+    "rows": [
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-available-data_integrity",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.available",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "437a5e114252677bbe3a6eb0314beeb52c941c0f4817f1a8a7825c93fb47406d",
+        "spec_sha256": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+        "oracle_sha256": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 681,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35037184,
+          "peak_sampled_rss_bytes": 61722624,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "a6ca9526fc184786f57609aca3590bbc72ba13522e8dc841b94a43cc5554f87c"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-available-http",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.available",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "437a5e114252677bbe3a6eb0314beeb52c941c0f4817f1a8a7825c93fb47406d",
+        "spec_sha256": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+        "oracle_sha256": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 740,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35139584,
+          "peak_sampled_rss_bytes": 61005824,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "fb4a19adca02c6f08555975942f6cd56e387b35f5f409f49ed39db2abcd7016d"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-cancel-once-data_integrity",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.cancel.once",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "082110c33e155a859b000eda7532b967158c106de44c5468b51d7b027ae8bd88",
+        "spec_sha256": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+        "oracle_sha256": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 1,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 2
+            },
+            "quality_controls": 1,
+            "http_requests": 6
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 1499,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35192832,
+          "peak_sampled_rss_bytes": 61693952,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "b67ecb7cf03859cb5aea4047d0aa7e7670cccba16f92ca4a39d7c3b681ffd154"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-cancel-once-http",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.cancel.once",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "082110c33e155a859b000eda7532b967158c106de44c5468b51d7b027ae8bd88",
+        "spec_sha256": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+        "oracle_sha256": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 1,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 2
+            },
+            "quality_controls": 1,
+            "http_requests": 6
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 666,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35352576,
+          "peak_sampled_rss_bytes": 60932096,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "dfa2b721c7d25c0236c16f5020c88333935aa41714eb50dd7078e4bbe04c49e3"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-nonnegative-data_integrity",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.nonnegative",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "0a5a0bc8e92797dcbbcddefafc0d72f1b36e2a50e518e09612f32b491d2e255e",
+        "spec_sha256": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+        "oracle_sha256": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 3
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 1454,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35168256,
+          "peak_sampled_rss_bytes": 61669376,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "696fb1c1ef41e91f0049a69bd1cb21d9f1c13fc74983d98fea15de265770c2df"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-nonnegative-http",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.nonnegative",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "0a5a0bc8e92797dcbbcddefafc0d72f1b36e2a50e518e09612f32b491d2e255e",
+        "spec_sha256": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+        "oracle_sha256": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 3
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 611,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35225600,
+          "peak_sampled_rss_bytes": 60854272,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "256b2d4f4c3179042c6d90b95646be2bff51be9fa743c2e4b8836ca5b0a35b9c"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-reject-no_effect-data_integrity",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reject.no_effect",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "c7992a76121748c68366eb110ac67cfe7065699ba16dc1aa1d9e3dc4f75def0a",
+        "spec_sha256": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+        "oracle_sha256": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 797,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 34906112,
+          "peak_sampled_rss_bytes": 61534208,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "c706141ba36190c7d7f67034e22e71a03cbc5f73f9683e05b05c61297ee1ed1b"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-reject-no_effect-http",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reject.no_effect",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "c7992a76121748c68366eb110ac67cfe7065699ba16dc1aa1d9e3dc4f75def0a",
+        "spec_sha256": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+        "oracle_sha256": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VERIFIED",
+        "evidence_type": "BOUNDED_TEST",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: invariants",
+          "counts": {
+            "attempts": 3,
+            "distinct_cases": 3,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": null,
+        "replay": {
+          "status": "UNSUPPORTED",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 795,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35303424,
+          "peak_sampled_rss_bytes": 61112320,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "c97eefba99894f9b2e141a3c304128a3692c084e08d3fc6732ecffa9f5e2bd00"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-reserve-idempotency-data_integrity",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reserve.idempotency",
+        "rule_version": 2,
+        "capability": "data_integrity",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "367434796689d50de8a1945c6ae0b3cf859599750b02b7422e0c7ae6259bfabf",
+        "spec_sha256": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+        "oracle_sha256": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VIOLATED",
+        "evidence_type": "BOUNDED_COUNTEREXAMPLE",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: state_and_result",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 0,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": {
+          "assertion": "inventory-assertion",
+          "step": 2,
+          "expected": {
+            "post": {
+              "available": 1,
+              "reservations": {
+                "A": {
+                  "quantity": 1,
+                  "active": true
+                }
+              }
+            },
+            "result": {
+              "accepted": true,
+              "reservation": "A"
+            }
+          },
+          "actual": {
+            "post": {
+              "available": 0,
+              "reservations": {
+                "A": {
+                  "quantity": 1,
+                  "active": true
+                }
+              }
+            },
+            "result": {
+              "accepted": true,
+              "reservation": "A"
+            }
+          },
+          "trace": [
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            },
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            }
+          ]
+        },
+        "replay": {
+          "status": "READY",
+          "seed": 42,
+          "trace": [
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            },
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            }
+          ]
+        },
+        "resources": {
+          "elapsed_ms": 821,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35172352,
+          "peak_sampled_rss_bytes": 61530112,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "SYNTHETIC_DATA_INTEGRITY",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "3fd74e932d2ff04f9068cb23ed0f9bbce449476b0e3cf8ecf54991587c74f3b3"
+      },
+      {
+        "schema_version": 2,
+        "run_id": "1776132e48454e348a8d67f26efba951",
+        "obligation_id": "inventory-reserve-idempotency-http",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reserve.idempotency",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "367434796689d50de8a1945c6ae0b3cf859599750b02b7422e0c7ae6259bfabf",
+        "spec_sha256": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+        "oracle_sha256": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "VIOLATED",
+        "evidence_type": "BOUNDED_COUNTEREXAMPLE",
+        "scope": {
+          "limitations": [
+            "Bounded synthetic cases; no formal proof"
+          ],
+          "detail": "Comparison: state_and_result",
+          "counts": {
+            "attempts": 1,
+            "distinct_cases": 0,
+            "generated_cases": 0,
+            "assertions": {
+              "inventory-assertion": 1
+            },
+            "quality_controls": 1,
+            "http_requests": 12
+          }
+        },
+        "witness": {
+          "assertion": "inventory-assertion",
+          "step": 2,
+          "expected": {
+            "post": {
+              "available": 1,
+              "reservations": {
+                "A": {
+                  "quantity": 1,
+                  "active": true
+                }
+              }
+            },
+            "result": {
+              "accepted": true,
+              "reservation": "A"
+            }
+          },
+          "actual": {
+            "post": {
+              "available": 0,
+              "reservations": {
+                "A": {
+                  "quantity": 1,
+                  "active": true
+                }
+              }
+            },
+            "result": {
+              "accepted": true,
+              "reservation": "A"
+            }
+          },
+          "trace": [
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            },
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            }
+          ]
+        },
+        "replay": {
+          "status": "READY",
+          "seed": 42,
+          "trace": [
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            },
+            {
+              "action": "reserve",
+              "args": {
+                "key": "A",
+                "quantity": 1
+              }
+            }
+          ]
+        },
+        "resources": {
+          "elapsed_ms": 897,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1489035264,
+          "peak_job_committed_bytes": 35344384,
+          "peak_sampled_rss_bytes": 60862464,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "72e2f119841c32d295f47b590f693b0ea711d6886eed6a8596edd8a8cb0bd556"
+      }
+    ],
+    "gate": "FAIL",
+    "seed": 42,
+    "stale": false,
+    "memory_budget_bytes": 1489035264,
+    "elapsed_ms": 9190
+  },
+  "replay": {
+    "schema_version": 2,
+    "run_id": "7a3b85b15d8f407daba7f0c6741ec53d",
+    "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+    "input_sha256": {
+      "fixture.json": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+      "inventory-available.source.json": "e5908b236f575182a981f4fa5d5df375c75c5c59ab2de15faf2d167226bb50d0",
+      "inventory-available.sts.json": "8c60a7a6e2a00956e0f10e1fecb146c303078c809cd5566ed56a7b854d42c546",
+      "inventory-cancel-once.source.json": "33fc6b965b8f241296c3ce3282f795c2a9a4be3ce2fe154e852761a54b45b6a3",
+      "inventory-cancel-once.sts.json": "edd59ac8738556584d48e471cc93d315a49df9d829ce76d52f89998cd7dea4a9",
+      "inventory-nonnegative.source.json": "66483c382d2f118d66094bb7ca8c7d410abeded68eaa1875950d2e56ab1644af",
+      "inventory-nonnegative.sts.json": "ab5a622ca8c93751e9d53c2df802215bbc19b11ed77034499b8e07b727d42579",
+      "inventory-reject-no_effect.source.json": "61b68559e08359d70b614074aa84ee52c21e0ae6784d05e44811de58401205b6",
+      "inventory-reject-no_effect.sts.json": "d47ca6d193dfabc50ce141860c1a2019565d078c1d60f2fdb64c59c5ad676a28",
+      "inventory-reserve-idempotency.source.json": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+      "inventory-reserve-idempotency.sts.json": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+      "registry.json": "3fb749dd97465a6746d65a713bbe66738f0309731c701c31d60618fc48637d7c"
+    },
+    "environment": {
+      "python": "3.13.14",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "executable_sha256": "b70275ad94210fce7548761143be5e177769721045e287bb6c80aac3f928c65b",
+      "deps": {
+        "z3-solver": "5.5.0.0",
+        "hypothesis": "6.179.0",
+        "psutil": "7.2.2"
+      },
+      "privacy_mode": "SYNTHETIC_TEST",
+      "business_policy": {
+        "inventory-available-data_integrity": true,
+        "inventory-available-http": true,
+        "inventory-cancel-once-data_integrity": true,
+        "inventory-cancel-once-http": true,
+        "inventory-nonnegative-data_integrity": true,
+        "inventory-nonnegative-http": true,
+        "inventory-reject-no_effect-data_integrity": true,
+        "inventory-reject-no_effect-http": true,
+        "inventory-reserve-idempotency-data_integrity": true,
+        "inventory-reserve-idempotency-http": true
+      },
+      "project_trusted": true
+    },
+    "rows": [
+      {
+        "schema_version": 2,
+        "run_id": "7a3b85b15d8f407daba7f0c6741ec53d",
+        "obligation_id": "inventory-reserve-idempotency-http",
+        "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+        "required": true,
+        "applicable": true,
+        "rule_id": "inventory.reserve.idempotency",
+        "rule_version": 2,
+        "capability": "http",
+        "dependencies": [],
+        "execution_budget": {
+          "seconds": 15
+        },
+        "applicability_reason": "Approved synthetic pilot",
+        "oracle_approved": true,
+        "rule_revision": "367434796689d50de8a1945c6ae0b3cf859599750b02b7422e0c7ae6259bfabf",
+        "spec_sha256": "2d1d0e37956925204251b0c584461b71dc15dc181e05977c943b207f9ad25e19",
+        "oracle_sha256": "d9dd63e9498c932f5f1e3a8e6c590bd6757df6e8ad8403dd8852e9d4993fc27c",
+        "fixture_sha256": "966ac3f9dca333a84cf2bfa60f02ca78b3697e55f22b4e72c0607173d3e7abff",
+        "adapter_version": "foundation-adapter/4",
+        "environment_fingerprint": "fb8181e30ac886256559a9b6d55ab4d3fa736841a6031029603ff67b4d4e9db0",
+        "execution": "COMPLETE",
+        "verdict": "UNVERIFIED",
+        "evidence_type": "BUSINESS_REPLAY",
+        "scope": {
+          "counts": {
+            "http_requests": 6
+          }
+        },
+        "witness": {
+          "assertion": "inventory-assertion",
+          "step": 2,
+          "expected": {
+            "post": {
+              "available": 1,
+              "reservations": {
+                "A": {
+                  "quantity": 1,
+                  "active": true
+                }
+              }
+            },
+            "result": {
+              "accepted": true,
+              "reservation": "A"
+            }
+          },
+          "actual": {
+            "post": {
+              "available": 0,
+              "reservations": {
+                "A": {
+                  "quantity": 1,
+                  "active": true
+                }
+              }
+            },
+            "result": {
+              "accepted": true,
+              "reservation": "A"
+            }
+          }
+        },
+        "replay": {
+          "status": "MATCH",
+          "seed": 42
+        },
+        "resources": {
+          "elapsed_ms": 884,
+          "job_limit_applied": true,
+          "committed_limit_bytes": 1498656768,
+          "peak_job_committed_bytes": 35115008,
+          "peak_sampled_rss_bytes": 60698624,
+          "rss_available": true
+        },
+        "reason": null,
+        "valid": true,
+        "claims": [
+          "OBSERVED_API_BEHAVIOR",
+          "ACTUAL_DATABASE_INTEGRITY_NOT_VERIFIED"
+        ],
+        "artifact_sha256": "c83a59dab63f17fde89856ee72a4359355f00e5d7ff8c294a198d0b13ed9ca97"
+      }
+    ],
+    "gate": "NOT_EVALUATED",
+    "seed": 42,
+    "stale": false,
+    "memory_budget_bytes": 1498656768,
+    "elapsed_ms": 1192
+  },
+  "consumers": {
+    "PASS": {
+      "gate": "PASS",
+      "context_fingerprint": "0c6bd8570dd952691fd855e0c20e688d556a952d72d188f5116310146b0cafb2",
+      "haness_passed": true,
+      "stream_matched": true
+    },
+    "FAIL": {
+      "gate": "FAIL",
+      "context_fingerprint": "538a4699f7a02da5296a3db636ca1710b36edef742c02beac973f6f9a1eefc49",
+      "haness_passed": false,
+      "stream_matched": true
+    }
+  }
+}

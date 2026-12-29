@@ -1,23 +1,26 @@
 {
-  "checkpoint": "JAIKA-V03-A3-0B6ED7D9E6BD",
+  "previous_checkpoint": "JAIKA-V03-A3-0B6ED7D9E6BD",
+  "checkpoint": "JAIKA-V03-A3-PC-72C14C478D8F",
+  "previous_source_sha256": "0b6ed7d9e6bd7b1a51d668cf1c270e30c1d8c14419fa691c7396ae1fd67ef0d7",
   "status": "ALPHA3_BLOCKED",
-  "approved_baseline": "JAIKA-V03-A2-54F2A641CA68",
   "commits": {
-    "rattel_be": "a1e9585781c3aae6f49f4ab2ee5b94262613a2d1",
-    "rattel_fe": "da48fa4728fb51c03e1ad821f6b2a9bfa17e7d13",
-    "haness_be": "bb104fefa12759c2de8a9a7cf58c4e373112ae83",
-    "haness_fe": "6ed94c86ec8bc9b33713c32bbaaeb2a2a097f9a5",
+    "rattel_be": "625698301f8e901e8a0f882c6536c8597d9dd707",
+    "rattel_fe": "f559ac77241dd7e36b648b7df36862c5ca61624c",
+    "haness_be": "e3c1d92a4b46dd4eaaffa7572db0f0c1a2a9fdb5",
+    "haness_fe": "e9173dd9c0889451d922a175c991e7fa6ef55661",
     "adversarial-corpus": "18622c4fdc3125e22accbc4f4217c9536b5378ab",
-    "workspace_source": "af1fe48c54a99a2d4283467c75914bb7aa8f3b15"
+    "workspace_source": "d8e6c43ee4479338c28389a82330d9ab83278aff"
   },
-  "source_manifest_sha256": "0b6ed7d9e6bd7b1a51d668cf1c270e30c1d8c14419fa691c7396ae1fd67ef0d7",
+  "source_manifest_sha256": "72c14c478d8fc6b6d3c552cef3e76557e55ef34b0300934cbba899aa1a8b032d",
   "artifact_sha256": {
-    "docs/alpha3/pilot.json": "c3fa4726cc1305f641cb9bc06569002b4bfc6b57a761255ccc68a4950e90a77e",
-    "docs/alpha3/privacy-results.json": "c93d00ef7f2f901136c14fb3e265d4d46d19e40c101fa793157cf1d710955465",
-    "docs/alpha3/regression.json": "2ff8e9cd65e4b41cf99edd8eb251691f0b2e8b14ac7ad8b5b04976963dcbea05",
-    "docs/alpha3/transport-parity.json": "f15abfac3ee5eeb67faab58852df4f7e1e79928f7784dc5b6413c2ccb8293489"
+    "docs/alpha3-closure/dashboard.json": "b929f5bd4d28c5ff1c46583af30caae4e5f07b4dfed8f696889ba8cd09f7dd30",
+    "docs/alpha3-closure/pilot-locked.json": "517e857133fe292ab877297db5766f62c4b6a2e8e931ae91f4214071a0ff9c3f",
+    "docs/alpha3-closure/regression.json": "476223bfc82c16036d0e1cedec5d7c519419f2f02c295c2bf50b45dbaf84b7ec",
+    "docs/alpha3-closure/targeted.json": "5de777b7d4682ba2180486929688734efce6bc15b6e44d450a1cdcc069a576dd",
+    "docs/alpha3-closure/transport.json": "e800e7ccffbcef44074f0a128c60d0480a67ce5204dc8a36e20388b9bf59821f",
+    "ALPHA3_PRIVACY_CHANNEL_MATRIX.json": "e95e223b60733025bbce2202ff64407b44208a9b7eb516ef84b53de375dca635"
   },
-  "evidence_manifest_sha256": "76f328668f30b460640825cbd59d49bda0269166ffb32a273706e752a1cc8245",
+  "evidence_manifest_sha256": "9fa577ce60ce63f73a71b53df297f67597f4b9e6f84988090cd050ab39efc818",
   "public_privacy_corpus_sha256": "3c2c26c016264e99c46a35bf22fab4a0b33419659bde0dd99671030b4e0f1226",
-  "encoding": "SHA-256 of UTF-8 canonical JSON maps with sorted keys and compact separators"
+  "encoding": "SHA-256 of canonical JSON, UTF-8, sorted keys and compact separators"
 }
